@@ -63,14 +63,14 @@ const ManagerMenu = () => {
       to: "/dashboard/manager",
       title: "Home",
       label: "Home",
-      icon: <FaHome className="text-orange-600" />,
+      icon: <FaHome className="text-blue-500" />,
       exact: true,
     },
     {
       to: "/dashboard/manager/contracts",
       title: "Contracts",
       label: "Contracts",
-      icon: <FaClipboardList className="text-violet-600" />,
+      icon: <FaClipboardList className="text-blue-500" />,
     },
     ...(role !== 3
       ? [
@@ -78,7 +78,7 @@ const ManagerMenu = () => {
             to: "/dashboard/manager/createcontracts",
             title: "Create Contract",
             label: "Create Contract",
-            icon: <FaUserTie className="text-yellow-600" />,
+            icon: <FaUserTie className="text-blue-500" />,
           },
         ]
       : []),
@@ -86,7 +86,7 @@ const ManagerMenu = () => {
       to: "/dashboard/manager/billdetails",
       title: "All Bills",
       label: "All Bills",
-      icon: <FaFileInvoiceDollar className="text-blue-600" />,
+      icon: <FaFileInvoiceDollar className="text-blue-500" />,
     },
     ...(role !== 3
       ? [
@@ -94,7 +94,7 @@ const ManagerMenu = () => {
             to: "/dashboard/manager/addbills",
             title: "Add Bill",
             label: "Add Bill",
-            icon: <FaFileInvoiceDollar className="text-green-600" />,
+            icon: <FaFileInvoiceDollar className="text-blue-500" />,
           },
         ]
       : []),
@@ -102,21 +102,21 @@ const ManagerMenu = () => {
       to: "/dashboard/manager/penalty",
       title: "Penalty Sheet",
       label: "Penalty Sheet",
-      icon: <FaCheckCircle className="text-green-800" />,
+      icon: <FaCheckCircle className="text-blue-500" />,
     },
-     {
-      to: "/dashboard/manager/summary",
-      title: "Summary",
-      label: (
-         <span className="flex w-full items-center justify-between gap-2">
-          <span>Pending Bills</span>
-          <span className="flex items-center gap-1 text-[10px] font-bold text-purple-600">
-            Soon
-          </span>
-        </span>
-      ),
-      icon: <FaArrowUpRightDots  className="text-green-800" />, 
-    },
+    //  {
+    //   to: "/dashboard/manager/summary",
+    //   title: "Summary",
+    //   label: (
+    //      <span className="flex w-full items-center justify-between gap-2">
+    //       <span>Pending Bills</span>
+    //       <span className="flex items-center gap-1 text-[10px] font-bold text-purple-600">
+    //         Soon
+    //       </span>
+    //     </span>
+    //   ),
+    //   icon: <FaArrowUpRightDots  className="text-blue-500" />, 
+    // },
     {
       to: "/dashboard/manager/allsites",
       title: "Expenses (NEW)",
@@ -124,12 +124,12 @@ const ManagerMenu = () => {
         <span className="flex w-full items-center justify-between gap-2">
           <span>Expenses</span>
           <span className="flex items-center gap-1 text-[10px] font-bold text-purple-600">
-            <IoSparkles className="animate-spin text-yellow-400" />
+            <IoSparkles className="animate-spin text-blue-500" />
             NEW
           </span>
         </span>
       ),
-      icon: <FaFileInvoiceDollar className="text-red-500" />,
+      icon: <FaFileInvoiceDollar className="text-blue-500" />,
     },
    
        ...(role !== 3
@@ -138,7 +138,7 @@ const ManagerMenu = () => {
       to: "/dashboard/manager/states",
       title: "State code",
       label: "State codes",
-      icon: <FaRoute className="text-pink-600" />,
+      icon: <FaRoute className="text-blue-500" />,
     },
      ]
       : []),
@@ -148,7 +148,7 @@ const ManagerMenu = () => {
             to: "/dashboard/manager/users",
             title: "Users",
             label: "Users",
-            icon: <FaUsers className="text-blue-600" />,
+            icon: <FaUsers className="text-blue-500" />,
           },
         ]
       : []),
@@ -179,7 +179,7 @@ const ManagerMenu = () => {
           onClick={() => setMenuOpen((prev) => !prev)}
           aria-label={menuOpen ? "Close menu" : "Open menu"}
           aria-expanded={menuOpen}
-          className="rounded-lg p-2 text-xl text-red-600 transition hover:bg-red-50 focus:outline-none"
+          className="rounded-lg p-2 text-xl text-blue-500 transition hover:bg-blue-50 focus:outline-none"
         >
           {menuOpen ? <FaTimes /> : <FaBars />}
         </button>
@@ -194,12 +194,12 @@ const ManagerMenu = () => {
       >
         {/* Mobile Drawer Header */}
         <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3 md:hidden">
-          <h2 className="text-lg font-bold text-red-600">Manager Panel</h2>
+          <h2 className="text-lg font-bold text-blue-600">Manager Panel</h2>
           <button
             type="button"
             onClick={() => setMenuOpen(false)}
             aria-label="Close sidebar"
-            className="rounded-lg p-2 text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+            className="rounded-lg p-2 text-blue-500 transition hover:bg-blue-50 hover:text-blue-500"
           >
             <FaTimes />
           </button>
@@ -212,7 +212,7 @@ const ManagerMenu = () => {
           }`}
         >
           {!isCollapsed && (
-            <h2 className="overflow-hidden whitespace-nowrap text-lg font-bold text-red-600">
+            <h2 className="overflow-hidden whitespace-nowrap text-lg font-bold text-blue-500">
               Manager Panel
             </h2>
           )}
@@ -221,7 +221,7 @@ const ManagerMenu = () => {
             onClick={() => setIsCollapsed((prev) => !prev)}
             title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
             aria-label={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-            className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 focus:outline-none"
+            className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-500 focus:outline-none"
           >
             {isCollapsed ? <FaChevronRight /> : <FaChevronLeft />}
           </button>
@@ -242,8 +242,8 @@ const ManagerMenu = () => {
                   isCollapsed ? "md:justify-center" : "justify-between"
                 } ${
                   active
-                    ? "bg-red-50 font-semibold text-red-600 shadow-xs"
-                    : "text-gray-700 hover:bg-red-50/70 hover:text-red-600"
+                    ? "bg-blue-50 font-semibold text-blue-500 shadow-xs"
+                    : "text-gray-700 hover:bg-blue-50/70 hover:text-blue-500"
                 }`}
               >
                 <div className="flex w-full items-center gap-3">

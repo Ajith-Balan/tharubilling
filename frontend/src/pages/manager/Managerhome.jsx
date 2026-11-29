@@ -121,7 +121,7 @@ const Managerhome = () => {
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-3 border-b border-gray-200/80 pb-4">
             <div>
               <h1 className="text-xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
-                Welcome back, <span className="text-red-600">{auth?.user?.name || "Manager"}</span>!
+                Welcome back, <span className="text-blue-600">{auth?.user?.name || "Manager"}</span>!
               </h1>
               <p className="text-gray-500 text-xs sm:text-base mt-0.5">
                 Here is what is happening with your projects today.
@@ -133,7 +133,7 @@ const Managerhome = () => {
               <div className="relative" ref={dropdownRef}>
                 <button 
                   onClick={() => setIsNotificationOpen(!isNotificationOpen)}
-                  className="p-2.5 sm:p-3 bg-white border border-gray-200 rounded-full text-gray-600 hover:text-red-600 hover:border-red-200 shadow-xs transition-all relative focus:outline-none"
+                  className="p-2.5 sm:p-3 bg-white border border-gray-200 rounded-full text-gray-600 hover:text-blue-600 hover:border-blue-200 shadow-xs transition-all relative focus:outline-none"
                   aria-label="Notifications"
                 >
                   <FaBell className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -173,7 +173,7 @@ const Managerhome = () => {
                 )}
               </div>
 
-              <span className="px-3 py-1 text-[10px] sm:text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-full shadow-xs whitespace-nowrap">
+              <span className="px-3 py-1 text-[10px] sm:text-xs font-semibold text-blue-600 bg-blue-50 border border-blue-200 rounded-full shadow-xs whitespace-nowrap">
                 Advanced Control Panel
               </span>
             </div>
@@ -184,7 +184,7 @@ const Managerhome = () => {
             <DashboardCard 
               title="Contracts" 
               subtitle={`View all contracts (${contracts.length})`}
-              icon={<FaClipboardList className="w-4 h-4 sm:w-6 sm:h-6 text-blue-600" />}
+              icon={<FaClipboardList className="w-4 h-4 sm:w-6 sm:h-6 text-blue-500" />}
               gradient="from-blue-500/10 to-indigo-500/5"
               borderColor="hover:border-blue-500"
               onClick={() => navigate("/dashboard/manager/contracts")}
@@ -193,18 +193,18 @@ const Managerhome = () => {
             <DashboardCard 
               title="All Bills" 
               subtitle={`${bills.length} total records`}
-              icon={<FaFileInvoiceDollar className="w-4 h-4 sm:w-6 sm:h-6 text-emerald-600" />}
-              gradient="from-emerald-500/10 to-teal-500/5"
-              borderColor="hover:border-emerald-500"
+              icon={<FaFileInvoiceDollar className="w-4 h-4 sm:w-6 sm:h-6 text-blue-500" />}
+              gradient="from-blue-500/10 to-teal-500/5"
+              borderColor="hover:border-blue-500"
               onClick={() => navigate("/dashboard/manager/billdetails")}
             />
 
             <DashboardCard 
               title="Penalty" 
               subtitle="Track penalties"
-              icon={<CheckCircle className="w-4 h-4 sm:w-6 sm:h-6 text-purple-600" />}
-              gradient="from-purple-500/10 to-pink-500/5"
-              borderColor="hover:border-purple-500"
+              icon={<CheckCircle className="w-4 h-4 sm:w-6 sm:h-6 text-blue-500" />}
+              gradient="from-blue-500/10 to-pink-500/5"
+              borderColor="hover:border-blue-500"
               onClick={() => navigate("/dashboard/manager/penalty")} 
             />
 
@@ -213,9 +213,9 @@ const Managerhome = () => {
               subtitle="Site expenses"
              
               NEW="NEW"
-              icon={<FaUserTie className="w-4 h-4 sm:w-6 sm:h-6 text-amber-600" />}
-              gradient="from-amber-500/10 to-orange-500/5"
-              borderColor="hover:border-amber-500"
+              icon={<FaUserTie className="w-4 h-4 sm:w-6 sm:h-6 text-blue-500" />}
+              gradient="from-blue-500/10 to-orange-500/5"
+              borderColor="hover:border-blue-500"
              
               onClick={() => navigate("/dashboard/manager/allsites")}
             />
@@ -224,9 +224,9 @@ const Managerhome = () => {
               title="Profitability" 
               subtitle="Margin analysis"
               content="Coming Soon"
-              icon={<FaChartLine className="w-4 h-4 sm:w-6 sm:h-6 text-purple-600" />}
-              gradient="from-purple-500/10 to-pink-500/5"
-              borderColor="hover:border-purple-500"
+              icon={<FaChartLine className="w-4 h-4 sm:w-6 sm:h-6 text-blue-500" />}
+              gradient="from-blue-500/10 to-pink-500/5"
+              borderColor="hover:border-blue-500"
               onClick={() => navigate("/dashboard/manager/profitability")} 
             />  
 
@@ -234,9 +234,9 @@ const Managerhome = () => {
               title="BG Analysis" 
               subtitle="Bank guarantees"
               content="Coming Soon"
-              icon={<FaFileInvoiceDollar className="w-4 h-4 sm:w-6 sm:h-6 text-purple-600" />}
-              gradient="from-purple-500/10 to-pink-500/5"
-              borderColor="hover:border-purple-500"
+              icon={<FaFileInvoiceDollar className="w-4 h-4 sm:w-6 sm:h-6 text-blue-500" />}
+              gradient="from-blue-500/10 to-pink-500/5"
+              borderColor="hover:border-blue-500"
               onClick={() => navigate("/dashboard/manager/bganalysis")} 
             />
 
@@ -244,9 +244,9 @@ const Managerhome = () => {
               title="Pending Summary" 
               subtitle="Ledger & review"
               content="Coming Soon"
-              icon={<FaFileInvoiceDollar className="w-4 h-4 sm:w-6 sm:h-6 text-green-600" />}
-              gradient="from-green-500/10 to-blue-500/5"
-              borderColor="hover:border-green-500"
+              icon={<FaFileInvoiceDollar className="w-4 h-4 sm:w-6 sm:h-6 text-blue-500" />}
+              gradient="from-blue-500/10 to-blue-500/5"
+              borderColor="hover:border-blue-500"
               onClick={() => navigate("/dashboard/manager/summary")} 
             />
 
@@ -261,7 +261,7 @@ const DashboardCard = ({ title, subtitle, icon, gradient, content, borderColor,N
   return (
     <div 
       onClick={onClick}
-      className={`group relative overflow-hidden bg-white rounded-2xl p-3.5 sm:p-6 border border-gray-100 shadow-xs 
+      className={`group relative overflow-hidden bg-blue-50 rounded-2xl p-3.5 sm:p-6 border border-gray-100 shadow-xs 
       transition-all duration-300 ease-out cursor-pointer active:scale-98 transform hover:-translate-y-1 hover:shadow-xl ${borderColor}`}
     >
       <div className={`absolute inset-0 bg-gradient-to-br ${gradient} opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none`} />

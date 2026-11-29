@@ -1423,13 +1423,13 @@ contractBills.forEach((bill, billIdx) => {
     {/* Total Contracts Filter */}
     <button
       onClick={() => setStatusFilter("All")}
-      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 transition text-left cursor-pointer active:scale-95"
+      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <FaFolderOpen className="text-violet-600 text-sm sm:text-base shrink-0" />
-        <span className="text-xs font-semibold text-violet-900 truncate">All Contracts</span>
+        <FaFolderOpen className="text-blue-500 text-sm sm:text-base shrink-0" />
+        <span className="text-xs font-semibold text-blue-500 truncate">All Contracts</span>
       </div>
-      <span className="text-sm sm:text-base font-bold text-violet-700 ml-1">
+      <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
         {sortedContracts.length}
       </span>
     </button>
@@ -1437,13 +1437,13 @@ contractBills.forEach((bill, billIdx) => {
     {/* Active Filter */}
     <button
       onClick={() => setStatusFilter("Active")}
-      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition text-left cursor-pointer active:scale-95"
+      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <FaCheckCircle className="text-emerald-600 text-sm sm:text-base shrink-0" />
-        <span className="text-xs font-semibold text-emerald-900 truncate">Active Contracts</span>
+        <FaCheckCircle className="text-blue-500 text-sm sm:text-base shrink-0" />
+        <span className="text-xs font-semibold text-blue-900 truncate">Active Contracts</span>
       </div>
-      <span className="text-sm sm:text-base font-bold text-emerald-700 ml-1">
+      <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
         {sortedContracts.filter((c) => c.status === "Active").length}
       </span>
     </button>
@@ -1454,7 +1454,7 @@ contractBills.forEach((bill, billIdx) => {
       className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <FaClipboardCheck className="text-blue-600 text-sm sm:text-base shrink-0" />
+        <FaClipboardCheck className="text-blue-500 text-sm sm:text-base shrink-0" />
         <span className="text-xs font-semibold text-blue-900 truncate">Extended</span>
       </div>
       <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
@@ -1465,13 +1465,13 @@ contractBills.forEach((bill, billIdx) => {
     {/* Completed Filter */}
     <button
       onClick={() => setStatusFilter("Completed")}
-      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 transition text-left cursor-pointer active:scale-95"
+      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-cyan-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <FaClipboardCheck className="text-cyan-600 text-sm sm:text-base shrink-0" />
-        <span className="text-xs font-semibold text-cyan-900 truncate">Completed</span>
+        <FaClipboardCheck className="text-blue-600 text-sm sm:text-base shrink-0" />
+        <span className="text-xs font-semibold text-blue-900 truncate">Completed</span>
       </div>
-      <span className="text-sm sm:text-base font-bold text-cyan-700 ml-1">
+      <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
         {sortedContracts.filter((c) => c.status === "Completed").length}
       </span>
     </button>
@@ -1479,13 +1479,13 @@ contractBills.forEach((bill, billIdx) => {
     {/* Closed Filter */}
     <button
       onClick={() => setStatusFilter("Closed")}
-      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 transition text-left cursor-pointer active:scale-95 col-span-2 sm:col-span-1"
+      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95 col-span-2 sm:col-span-1"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <FaTimesCircle className="text-rose-600 text-sm sm:text-base shrink-0" />
-        <span className="text-xs font-semibold text-rose-900 truncate">Closed</span>
+        <FaTimesCircle className="text-blue-500 text-sm sm:text-base shrink-0" />
+        <span className="text-xs font-semibold text-blue-900 truncate">Closed</span>
       </div>
-      <span className="text-sm sm:text-base font-bold text-rose-700 ml-1">
+      <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
         {sortedContracts.filter((c) => c.status === "Closed").length}
       </span>
     </button>
@@ -1494,7 +1494,7 @@ contractBills.forEach((bill, billIdx) => {
   {/* Financial Metrics Viewable Content */}
   <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 sm:gap-3">
     {/* Total Billed */}
-    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 border-l-4 border-l-blue-500 shadow-sm">
+    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
       <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide">
         Total Billed
       </p>
@@ -1505,7 +1505,7 @@ contractBills.forEach((bill, billIdx) => {
     </div>
 
        {/* Unbilled Amount */}
-    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 border-l-4 border-l-teal-500 shadow-sm">
+    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
       <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide">
         Unbilled Amount
       </p>
@@ -1527,7 +1527,7 @@ contractBills.forEach((bill, billIdx) => {
     </div> */}
     
     {/* Billable To-Date */}
-    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 border-l-4 border-l-amber-500 shadow-sm">
+    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
       <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide">
         Current Total Billed
       </p>
@@ -1538,7 +1538,7 @@ contractBills.forEach((bill, billIdx) => {
     </div>
 
     {/* Balance To Be Billed */}
-    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 border-l-4 border-l-emerald-500 shadow-sm">
+    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
       <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide truncate">
         Balance To Bill
       </p>
@@ -1767,7 +1767,7 @@ contractBills.forEach((bill, billIdx) => {
               {/* Desktop Table View */}
               <div className="hidden md:block overflow-x-auto bg-white rounded-xl shadow border border-gray-200">
                 <table className="min-w-full text-sm text-gray-700">
-                  <thead className="bg-gray-50 border-b text-gray-800">
+                  <thead className="bg-blue-500 border-b text-white">
                     <tr>
                       <th className="px-4 py-3 text-left font-semibold border-r">File No</th>
                       <th className="px-4 py-3 text-left font-semibold border-r">Division</th>
@@ -1791,7 +1791,7 @@ contractBills.forEach((bill, billIdx) => {
                         }`}
                         onClick={() => navigate(`/dashboard/manager/bills/${contract.fileno}`)}
                       >
-                        <td className="px-4 py-3 border-r font-semibold text-purple-700">
+                        <td className="px-4 py-3 border-r font-semibold text-blue-700">
                           {contract.fileno || "N/A"}
                         </td>
                         <td className="px-4 py-3 font-medium border-r">

@@ -72,8 +72,8 @@ const Explogin = () => {
 
   return (
     <Layout title={"Expenses Login - Tharu & Sons"}>
-        <div className="flex justify-center items-center h-screen bg-gray-100">
-          <div className="w-full max-w-md p-6 bg-white rounded-lg shadow-md">
+        <div className="flex justify-center items-center h-screen bg-blue-100">
+          <div className="w-full max-w-md p-6 bg-blue-500 rounded-lg shadow-md">
             <h2 className="text-2xl font-bold text-center mb-8"> Login</h2>
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div>
@@ -102,7 +102,7 @@ const Explogin = () => {
               </div>
               <button
                 type="submit"
-                className="w-full py-2 bg-red-600 text-white font-semibold rounded-md hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full py-2 bg-gray-600 text-white font-semibold rounded-md hover:bg-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 Sign in
               </button>

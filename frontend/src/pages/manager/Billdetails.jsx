@@ -289,7 +289,7 @@ const baseEdits = {
 
   return (
     <Layout title="Bill Details Ledger - Manager">
-      <div className="flex flex-col lg:flex-row bg-slate-50 min-h-screen font-sans">
+      <div className="flex flex-col lg:flex-row bg-blue-50 min-h-screen font-sans">
         <AdminMenu />
         <main className="flex-1 p-6 overflow-x-hidden">
           <BackButton/>
@@ -301,7 +301,7 @@ const baseEdits = {
                 const container = document.getElementById("bulk-ledger-container");
                 if (container) container.scrollBy({ left: -300, behavior: "smooth" });
               }}
-              className="p-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg transition-colors duration-150 focus:outline-none flex items-center justify-center"
+              className="p-2.5 bg-blue-600 hover:bg-blue-900 text-white rounded-lg transition-colors duration-150 focus:outline-none flex items-center justify-center"
               title="Scroll Left"
             >
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-4 h-4">
@@ -313,7 +313,7 @@ const baseEdits = {
                 const container = document.getElementById("bulk-ledger-container");
                 if (container) container.scrollBy({ left: 300, behavior: "smooth" });
               }}
-              className="p-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg transition-colors duration-150 focus:outline-none flex items-center justify-center"
+              className="p-2.5 bg-blue-600 hover:bg-blue-900 text-white rounded-lg transition-colors duration-150 focus:outline-none flex items-center justify-center"
               title="Scroll Right"
             >
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-4 h-4">
@@ -323,7 +323,7 @@ const baseEdits = {
           </div>
           
           {/* PREMIUM BRANDED HEADER */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm mb-6">
+          <div className="bg-blue-100 border border-slate-200 rounded-xl p-6 shadow-sm mb-6">
             <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-slate-200 pb-6 mb-6">
               <div className="space-y-2 max-w-4xl">
                 <div className="flex flex-wrap items-center gap-3">
@@ -370,7 +370,7 @@ const baseEdits = {
 
   {/* Owner */}
   {contract.owner && (
-    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">
+    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-500 border border-blue-100">
       <i className="ri-user-line"></i>
       {contract.owner}
     </span>
@@ -378,7 +378,7 @@ const baseEdits = {
 
   {/* Manager Name */}
   {contract.managername && (
-    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-100">
+    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-500 border border-purple-100">
       <i className="ri-user-star-line"></i>
       {contract.managername}
     </span>
@@ -388,7 +388,7 @@ const baseEdits = {
   {contract.managerphone && (
     <a
       href={`tel:${contract.managerphone}`}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100 hover:bg-emerald-100 transition-colors"
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-500 border border-emerald-100 hover:bg-blue-100 transition-colors"
     >
       <i className="ri-phone-line"></i>
       {contract.managerphone}
@@ -397,7 +397,7 @@ const baseEdits = {
 
 </div>
                 </div>
-                <h2 className="text-lg font-semibold text-rose-600 tracking-wide uppercase">
+                <h2 className="text-lg font-semibold text-blue-600 tracking-wide uppercase">
                   {contract.workname || "Contract Name Not Available"}
                 </h2>
                 <p className="text-sm text-slate-600 leading-relaxed">
@@ -408,7 +408,7 @@ const baseEdits = {
   <div className="flex flex-wrap sm:flex-nowrap gap-3 shrink-0">
     <Link
       to={`/dashboard/manager/addbills/${contract.fileno}`}
-      className="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 transition-colors duration-150"
+      className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 transition-colors duration-150"
     >
       <FaPlus size={14} />
       <span>Add New Bill Entry</span>
@@ -416,9 +416,9 @@ const baseEdits = {
 
     <Link
       to={`/dashboard/manager/editcon/${contract._id}`}
-      className="inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-700 font-medium text-sm px-4 py-2.5 rounded-lg border border-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2 transition-colors duration-150"
+      className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm px-4 py-2.5 rounded-lg border border-slate-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2 transition-colors duration-150"
     >
-      <FaEdit size={14} className="text-slate-500" />
+      <FaEdit size={14} className="text-white" />
       <span>Edit Contract</span>
     </Link>
   </div>
@@ -521,7 +521,7 @@ const baseEdits = {
               </div>
 
               <div className="space-y-2 pl-4">
-                <div>
+                {/* <div>
                   <span className="text-xs uppercase tracking-wider text-slate-400 font-semibold block">Bank Guarantee Details</span>
                   {contract?.bg ? (
                     contract.bg.split(",").map((item, index) => {
@@ -535,14 +535,14 @@ const baseEdits = {
                   ) : (
                     <span className="text-slate-400 italic text-xs">N/A</span>
                   )}
-                </div>
+                </div> */}
                 <div className="grid grid-cols-2 gap-2 pt-1">
-                  <div>
+                  {/* <div>
                     <span className="text-xs text-slate-400 font-semibold block">BG Validity</span>
                     <span className="font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded text-xs inline-block mt-0.5">{formatDate(contract?.validity)}</span>
-                  </div>
+                  </div> */}
                   <div>
-                    <span className="text-xs text-slate-400 font-semibold block">Actual Penalty Total</span>
+                    <span className="text-xs text-black font-semibold block">Actual Penalty Total</span>
                     <span className="font-bold text-red-600 font-mono block">₹ {formatCurrency(totalPenalty)}</span>
                     <span className="text-xs font-bold text-red-600">
                       {contract?.contractvalue ? ((totalPenalty / contract.contractvalue) * 100).toFixed(2) : "0.00"}%
@@ -557,31 +557,31 @@ const baseEdits = {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Bill Value</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-blue-500">Total Bill Value</p>
                 <p className="text-xl font-black text-blue-600 font-mono mt-1">₹ {formatCurrency(totalBillValue)}</p>
               </div>
               <div className="p-3 bg-blue-50 text-blue-600 rounded-lg hidden sm:block"><FaFileInvoiceDollar size={20} /></div>
             </div>
             <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Net Amount Collected</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-blue-500">Net Amount Collected</p>
                 <p className="text-xl font-black text-emerald-600 font-mono mt-1">₹ {formatCurrency(totalNetAmount)}</p>
               </div>
-              <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg hidden sm:block"><FaFileInvoiceDollar size={20} /></div>
+              <div className="p-3 bg-emerald-50 text-blue-500 rounded-lg hidden sm:block"><FaFileInvoiceDollar size={20} /></div>
             </div>
             <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Penalty Deducted</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-blue-500">Total Penalty Deducted</p>
                 <p className="text-xl font-black text-red-600 font-mono mt-1">₹ {formatCurrency(totalPenalty)}</p>
               </div>
-              <div className="p-3 bg-red-50 text-red-600 rounded-lg hidden sm:block"><FaFileInvoiceDollar size={20} /></div>
+              <div className="p-3 bg-blue-50 text-blue-500 rounded-lg hidden sm:block"><FaFileInvoiceDollar size={20} /></div>
             </div>
             <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Balance to be Billed</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-blue-500">Balance to be Billed</p>
                 <p className="text-xl font-black text-purple-600 font-mono mt-1">₹ {formatCurrency(contract?.contractvalue - totalBillValue || 0)}</p>
               </div>
-              <div className="p-3 bg-purple-50 text-purple-600 rounded-lg hidden sm:block"><FaFileInvoiceDollar size={20} /></div>
+              <div className="p-3 bg-blue-50 text-blue-500 rounded-lg hidden sm:block"><FaFileInvoiceDollar size={20} /></div>
             </div>
           </div>
 
@@ -611,28 +611,28 @@ const baseEdits = {
               <div id="bulk-ledger-container" className="hidden xl:block max-h-[600px] overflow-auto bg-white rounded-xl shadow-sm border border-slate-200 scroll-smooth">
                 <table className="min-w-full text-xs font-medium text-slate-700 border-collapse">
                   <thead>
-                    <tr className="text-slate-700 font-bold uppercase tracking-wider">
-                      <th className="sticky top-0 z-20 bg-slate-100 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Date</th>
-                      <th className="sticky top-0 z-20 bg-slate-100 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Bill No.</th>
-                      <th className="sticky top-0 z-20 bg-slate-100 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Period From</th>
-                      <th className="sticky top-0 z-20 bg-slate-100 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Period To</th>      
+                    <tr className="text-white font-bold uppercase tracking-wider">
+                      <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Date</th>
+                      <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Bill No.</th>
+                      <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Period From</th>
+                      <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Period To</th>      
                       
                       {/* Dynamic Custom Fields Headings */}
                       {dynamicKeys.map((col) => (
                         <th 
                           key={col.key} 
-                          className={`sticky top-0 z-20 bg-slate-50 text-slate-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] ${
+                          className={`sticky top-0 z-20 bg-blue-600 text-white px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] ${
                             col.isNumeric ? 'text-right' : 'text-center'
                           }`}
                         >
                           {col.label}
                         </th>
                       ))}
-                      <th className="sticky top-0 z-20 bg-slate-100 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Penalty</th>
-                      <th className="sticky top-0 z-20 bg-slate-100 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Passed Date</th>
-                      <th className="sticky top-0 z-20 bg-slate-100 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center text-red-700">Balance</th>
-                      <th className="sticky top-0 z-20 bg-slate-100 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Status</th>
-                      {auth.user.role !== 3 &&(  <th className="sticky top-0 z-20 bg-slate-100 px-3 py-3 border-b border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center min-w-[100px]">Actions</th>)}
+                      <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Penalty</th>
+                      <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Passed Date</th>
+                      <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center text-red-700">Balance</th>
+                      <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Status</th>
+                      {auth.user.role !== 3 &&(  <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center min-w-[100px]">Actions</th>)}
                     
                     </tr>
                   </thead>

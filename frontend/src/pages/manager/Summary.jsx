@@ -1,93 +1,80 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Layout from "../../components/layout/Layout";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../context/Auth";
 import axios from "axios";
-import {
-  FaSearch,
-  FaFilter,
-  FaSortAmountDown,
-  FaFolderOpen,
-  FaCalendarAlt,
-  FaFileDownload,
-  FaBuilding,
-  FaChevronLeft,
-  FaChevronRight,
-  FaFileInvoice,
-  FaCalculator,
-  FaClock,
-  FaCheckCircle,
-  FaExclamationTriangle,
-  FaLayerGroup,
-} from "react-icons/fa";
+import AdminMenu from "../../components/layout/AdminMenu";
+import { FaEdit, FaSave, FaTrash, FaTimes, FaPlus, FaFileInvoiceDollar, FaSearch, FaFilter, FaSortAmountDown, FaFolderOpen, FaPercent, FaCalendarAlt, FaFileDownload, FaBuilding } from "react-icons/fa";
 import { toast } from "react-toastify";
 import BackButton from "../../components/layout/BackButton";
-import * as XLSX from "xlsx";
+import * as XLSX from "xlsx"; // SheetJS for Excel exports
 
 const Summary = () => {
   const [auth] = useAuth();
-  const [contractsMap, setContractsMap] = useState({});
+  const [contractsMap, setContractsMap] = useState({}); 
   const [bills, setBills] = useState([]);
   const [loading, setLoading] = useState(true);
-
-  // Advanced Filter & Sort states
+  
+  // Filter and Sort states
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All"); // "All" | "No_EInvoice" | "E-Invoice_Pending" | "PASSED" | "PENDING"
-  const [eInvoiceFilter, setEInvoiceFilter] = useState("All"); // "All" | "Not_Taken" | "Taken"
-  const [ownerFilter, setOwnerFilter] = useState("All"); // "All" | "Sub Only" | "Remove Sub"
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [ownerFilter, setOwnerFilter] = useState("All"); // "All", "Sub Only", "Remove Sub"
+  
+  const [penaltyFilter, setPenaltyFilter] = useState("All"); 
   const [divisionFilter, setDivisionFilter] = useState("All");
-  const [contractTab, setContractTab] = useState("Active"); // "All" | "Active" | "Closed" | "Completed"
-  const [minPendingMonths, setMinPendingMonths] = useState(0);
-  const [amountRange, setAmountRange] = useState("All"); // "All" | "under_1L" | "1L_5L" | "above_5L"
-  const [sortBy, setSortBy] = useState("pending-desc");
+  const [sortBy, setSortBy] = useState("date-desc");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-
+  const [contractTab, setContractTab] = useState("Active");
+  const [editingBill, setEditingBill] = useState(null);
+  const [editData, setEditData] = useState({});
+  
   // Pagination Configuration
   const [currentPage, setCurrentPage] = useState(1);
   const contractsPerPage = 10;
 
-  const loadData = useCallback(async () => {
+  const loadData = async () => {
     try {
       setLoading(true);
 
       const [contractsRes, billsRes] = await Promise.all([
         axios.get(`${import.meta.env.VITE_APP_BACKEND}/api/v1/contracts/getcontracts`),
-        axios.get(`${import.meta.env.VITE_APP_BACKEND}/api/v1/bills/getbills`),
+        axios.get(`${import.meta.env.VITE_APP_BACKEND}/api/v1/bills/getbills`)
       ]);
 
       const contracts = (contractsRes.data.contracts || contractsRes.data || []).sort(
-        (a, b) =>
-          String(b.fileno || "").localeCompare(String(a.fileno || ""), undefined, {
-            numeric: true,
-          })
+        (a, b) => String(b.fileno || "").localeCompare(String(a.fileno || ""), undefined, { numeric: true })
       );
 
       const mappedContracts = {};
       contracts.forEach((c) => {
         if (c.fileno) {
-          mappedContracts[String(c.fileno).trim()] = c;
+          mappedContracts[c.fileno] = c;
         }
       });
 
       setContractsMap(mappedContracts);
 
-      const rawBills = billsRes.data.bills || billsRes.data || [];
-      setBills(rawBills);
+      const sortedBills = (billsRes.data.bills || billsRes.data || []).sort(
+        (a, b) => new Date(b.einvoicedate) - new Date(a.einvoicedate)
+      );
+      setBills(sortedBills);
+
     } catch (err) {
       console.error(err);
-      toast.error("Failed to load contracts and bills data");
+      toast.error("Failed to load data");
     } finally {
       setLoading(false);
     }
-  }, []);
+  };
 
   useEffect(() => {
     if (auth?.user) {
       loadData();
     }
-  }, [auth?.user, loadData]);
+  }, [auth?.user]);
 
-  // Silent automatic invoice email sync
+  // ==================== SILENT AUTOMATIC EMAIL TRIGGER ====================
   useEffect(() => {
     const triggerAutoEmails = async () => {
       try {
@@ -101,987 +88,1466 @@ const Summary = () => {
       triggerAutoEmails();
     }
   }, [auth?.user]);
+  // ========================================================================
 
-  const formatDate = useCallback((date) => {
+  const formatDate = (date) => {
     if (!date) return "-";
     const d = new Date(date);
     if (isNaN(d.getTime())) return "-";
     return d.toLocaleDateString("en-GB").replace(/\//g, "-");
-  }, []);
+  };
 
-  const formatCurrency = useCallback((num) => {
-    if (num === undefined || num === null || isNaN(Number(num))) return "0";
+  const formatToInputDate = (dateString) => {
+    if (!dateString) return "";
+    const date = new Date(dateString);
+    if (isNaN(date.getTime())) return "";
+    return date.toISOString().split("T")[0];
+  };
+
+  const formatCurrency = (num) => {
+    if (num === undefined || num === null || isNaN(num)) return "-";
     return new Intl.NumberFormat("en-IN", {
       maximumFractionDigits: 2,
       minimumFractionDigits: 0,
-    }).format(Number(num));
-  }, []);
+    }).format(num);
+  };
 
-  const formatCompactINR = useCallback((amount) => {
-    const num = Number(amount);
-    if (!Number.isFinite(num)) return "0";
-    if (num >= 10000000) return `${(num / 10000000).toFixed(2)} Cr`;
-    if (num >= 100000) return `${(num / 100000).toFixed(2)} L`;
-    return num.toLocaleString("en-IN", { maximumFractionDigits: 0 });
-  }, []);
-
-  const getPendingMonthsFromDate = useCallback((dateValue) => {
-    if (!dateValue) return 0;
-    const parsed = new Date(dateValue);
-    if (isNaN(parsed.getTime())) return 0;
-    const today = new Date();
-    const months =
-      (today.getFullYear() - parsed.getFullYear()) * 12 +
-      (today.getMonth() - parsed.getMonth());
-    return Math.max(0, months);
-  }, []);
-
-  const getBillCategory = useCallback((bill) => {
-    const statusUpper = String(bill.status || "PENDING").trim().toUpperCase();
-    const hasEInvoice = Boolean(bill.einvoicedate);
-    const rawPassed = String(bill.amountpssd ?? "").trim();
-    const isPassedEmpty =
-      rawPassed === "" || rawPassed === "0" || Number(rawPassed) === 0;
-
-    if (statusUpper === "PASSED") {
-      return {
-        key: "PASSED",
-        label: "Passed",
-        hasEInvoice,
-        badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
-      };
-    }
-
-    if (!hasEInvoice) {
-      return {
-        key: "NO_EINVOICE",
-        label: "E-Invoice Not Taken",
-        hasEInvoice: false,
-        badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
-      };
-    }
-
-    if (isPassedEmpty) {
-      return {
-        key: "EINVOICE_PENDING",
-        label: "E-Invoice Pending",
-        hasEInvoice: true,
-        badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
-      };
-    }
-
-    return {
-      key: "PENDING",
-      label: "Pending",
-      hasEInvoice: true,
-      badgeClass: "bg-orange-50 text-orange-700 border-orange-200",
-    };
-  }, []);
-
-  const findContractForFileNo = useCallback(
-    (fileno) => {
-      const normalized = String(fileno || "").trim().toLowerCase();
-      if (!normalized) return null;
-      if (contractsMap[String(fileno).trim()]) {
-        return contractsMap[String(fileno).trim()];
-      }
-      return (
-        Object.values(contractsMap).find(
-          (c) => String(c.fileno || "").trim().toLowerCase() === normalized
-        ) || null
-      );
-    },
-    [contractsMap]
-  );
-
-  const isSubOwner = useCallback((contract) => {
-    const owner = String(contract?.owner || "").trim().toLowerCase();
-    return owner === "sub" || owner.includes("sub ");
-  }, []);
-
+  // Compute unique divisions array for dropdown selection
   const uniqueDivisions = useMemo(() => {
     const divisions = new Set();
     Object.values(contractsMap).forEach((contract) => {
       if (contract.division) {
-        divisions.add(String(contract.division).trim());
+        divisions.add(contract.division);
       }
     });
     return Array.from(divisions).sort();
   }, [contractsMap]);
 
-  const resetAllFilters = () => {
-    setSearchQuery("");
-    setStatusFilter("All");
-    setEInvoiceFilter("All");
-    setOwnerFilter("All");
-    setDivisionFilter("All");
-    setContractTab("Active");
-    setMinPendingMonths(0);
-    setAmountRange("All");
-    setSortBy("pending-desc");
-    setStartDate("");
-    setEndDate("");
-    setCurrentPage(1);
-  };
+  const filteredAndSortedBills = useMemo(() => {
+    let result = [...bills];
 
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    if (searchQuery.trim()) count++;
-    if (statusFilter !== "All") count++;
-    if (eInvoiceFilter !== "All") count++;
-    if (ownerFilter !== "All") count++;
-    if (divisionFilter !== "All") count++;
-    if (contractTab !== "All") count++;
-    if (minPendingMonths > 0) count++;
-    if (amountRange !== "All") count++;
-    if (startDate || endDate) count++;
-    return count;
-  }, [
-    searchQuery,
-    statusFilter,
-    eInvoiceFilter,
-    ownerFilter,
-    divisionFilter,
-    contractTab,
-    minPendingMonths,
-    amountRange,
-    startDate,
-    endDate,
-  ]);
+    if (searchQuery.trim() !== "") {
+      const q = searchQuery.toLowerCase();
+      result = result.filter((bill) =>
+        (bill.billno || "").toLowerCase().includes(q) || 
+        (bill.fileno || "").toLowerCase().includes(q)
+      );
+    }
 
-  // Enrich bills with pending months, bill type, and contract metadata
-  const enrichedBills = useMemo(() => {
-    return bills
-      .map((bill) => {
-        const contract = findContractForFileNo(bill.fileno) || {};
-        const category = getBillCategory(bill);
-        const amount = Number(bill.totalamount || bill.netamount || 0) || 0;
-        const passedAmount = Number(String(bill.amountpssd || 0).replace(/,/g, "")) || 0;
-        const refDate = bill.billto || bill.einvoicedate || contract.startdate;
-        const pendingMonths =
-          category.key === "PASSED" ? 0 : getPendingMonthsFromDate(refDate);
+    if (statusFilter === "PENDING") {
+      // Pending filter is for contracts without bills.
+      // Do not display existing pending or E-Invoice pending bills.
+      result = [];
+    } else if (statusFilter === "E-Invoice_Pending") {
+      result = result.filter((bill) => {
+        const hasEInvoiceDate = Boolean(bill.einvoicedate);
+        const rawPassed = String(bill.amountpssd ?? "").trim();
 
-        return {
-          ...bill,
-          _contract: contract,
-          _category: category,
-          _amount: amount,
-          _passedAmount: passedAmount,
-          _pendingMonths: pendingMonths,
-        };
-      })
-      .filter((item) => {
-        // Search filter
-        if (searchQuery.trim() !== "") {
-          const q = searchQuery.trim().toLowerCase();
-          const matchesBillNo = String(item.billno || "").toLowerCase().includes(q);
-          const matchesFileNo = String(item.fileno || "").toLowerCase().includes(q);
-          const matchesWork = String(item._contract.workname || "").toLowerCase().includes(q);
-          if (!matchesBillNo && !matchesFileNo && !matchesWork) return false;
+        const isPassedAmountEmpty =
+          rawPassed === "" || rawPassed === "0" || Number(rawPassed) === 0;
+
+        const isPendingStatus =
+          (bill.status || "pending").toLowerCase() === "pending";
+
+        return hasEInvoiceDate && isPassedAmountEmpty && isPendingStatus;
+      });
+    } else if (statusFilter === "PASSED") {
+      result = result.filter(
+        (bill) => (bill.status || "").toUpperCase() === "PASSED"
+      );
+    }
+
+    if (divisionFilter !== "All") {
+      result = result.filter((bill) => {
+        const contract = contractsMap[bill.fileno];
+        return contract && contract.division === divisionFilter;
+      });
+    }
+
+    // OWNER FILTER
+    if (ownerFilter !== "All") {
+      result = result.filter((bill) => {
+        const billFileNo = String(bill.fileno || "")
+          .trim()
+          .toLowerCase();
+
+        const contract = Object.values(contractsMap).find(
+          (c) =>
+            String(c.fileno || "").trim().toLowerCase() === billFileNo
+        );
+
+        if (!contract) return false;
+
+        const owner = String(contract.owner || "")
+          .trim()
+          .toLowerCase();
+
+        const isSub = owner === "sub" || owner.includes("sub ");
+
+        if (ownerFilter === "Sub Only") {
+          return isSub;
         }
 
-        // Contract tab filter
-        if (contractTab !== "All") {
-          if (
-            String(item._contract.status || "").toLowerCase() !==
-            contractTab.toLowerCase()
-          ) {
-            return false;
-          }
-        }
-
-        // Division filter
-        if (divisionFilter !== "All") {
-          if (String(item._contract.division || "").trim() !== divisionFilter) {
-            return false;
-          }
-        }
-
-        // Owner filter
-        if (ownerFilter === "Sub Only" && !isSubOwner(item._contract)) {
-          return false;
-        }
-        if (ownerFilter === "Remove Sub" && isSubOwner(item._contract)) {
-          return false;
-        }
-
-        // Status filter
-        if (statusFilter === "No_EInvoice" && item._category.key !== "NO_EINVOICE") {
-          return false;
-        }
-        if (
-          statusFilter === "E-Invoice_Pending" &&
-          item._category.key !== "EINVOICE_PENDING"
-        ) {
-          return false;
-        }
-        if (statusFilter === "PASSED" && item._category.key !== "PASSED") {
-          return false;
-        }
-        if (statusFilter === "PENDING" && item._category.key === "PASSED") {
-          return false;
-        }
-
-        // E-Invoice taken / not taken filter
-        if (eInvoiceFilter === "Not_Taken" && item._category.hasEInvoice) {
-          return false;
-        }
-        if (eInvoiceFilter === "Taken" && !item._category.hasEInvoice) {
-          return false;
-        }
-
-        // Minimum pending months filter
-        if (minPendingMonths > 0 && item._pendingMonths < Number(minPendingMonths)) {
-          return false;
-        }
-
-        // Amount range filter
-        if (amountRange === "under_1L" && item._amount >= 100000) return false;
-        if (
-          amountRange === "1L_5L" &&
-          (item._amount < 100000 || item._amount > 500000)
-        ) {
-          return false;
-        }
-        if (amountRange === "above_5L" && item._amount <= 500000) return false;
-
-        // Date range filter (on einvoicedate or billto)
-        const targetDateStr = item.einvoicedate || item.billto;
-        if (startDate) {
-          const start = new Date(startDate);
-          start.setHours(0, 0, 0, 0);
-          if (!targetDateStr || new Date(targetDateStr) < start) return false;
-        }
-        if (endDate) {
-          const end = new Date(endDate);
-          end.setHours(23, 59, 59, 999);
-          if (!targetDateStr || new Date(targetDateStr) > end) return false;
+        if (ownerFilter === "Remove Sub") {
+          return !isSub;
         }
 
         return true;
-      })
-      .sort((a, b) => {
-        if (sortBy === "pending-desc") return b._pendingMonths - a._pendingMonths;
-        if (sortBy === "pending-asc") return a._pendingMonths - b._pendingMonths;
-        if (sortBy === "amount-desc") return b._amount - a._amount;
-        if (sortBy === "amount-asc") return a._amount - b._amount;
-        if (sortBy === "date-desc") {
-          return new Date(b.einvoicedate || b.billto || 0) - new Date(a.einvoicedate || a.billto || 0);
-        }
-        if (sortBy === "date-asc") {
-          return new Date(a.einvoicedate || a.billto || 0) - new Date(b.einvoicedate || b.billto || 0);
-        }
-        return 0;
       });
-  }, [
-    bills,
-    findContractForFileNo,
-    getBillCategory,
-    getPendingMonthsFromDate,
-    searchQuery,
-    contractTab,
-    divisionFilter,
-    ownerFilter,
-    isSubOwner,
-    statusFilter,
-    eInvoiceFilter,
-    minPendingMonths,
-    amountRange,
-    startDate,
-    endDate,
-    sortBy,
-  ]);
+    }
 
-  // Summary metrics (average amount, counts, pending months)
-  const summaryStats = useMemo(() => {
-    const pendingItems = enrichedBills.filter((b) => b._category.key !== "PASSED");
-    const noEInvoiceItems = pendingItems.filter((b) => !b._category.hasEInvoice);
-    const passedItems = enrichedBills.filter((b) => b._category.key === "PASSED");
+    if (startDate) {
+      const start = new Date(startDate);
+      start.setHours(0, 0, 0, 0);
+      result = result.filter((bill) => bill.einvoicedate && new Date(bill.einvoicedate) >= start);
+    }
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      result = result.filter((bill) => bill.einvoicedate && new Date(bill.einvoicedate) <= end);
+    }
 
-    const pendingTotalAmount = pendingItems.reduce((acc, b) => acc + b._amount, 0);
-    const noEInvoiceTotalAmount = noEInvoiceItems.reduce((acc, b) => acc + b._amount, 0);
-    const passedTotalAmount = passedItems.reduce((acc, b) => acc + b._passedAmount, 0);
-
-    const avgPendingAmount =
-      pendingItems.length > 0 ? pendingTotalAmount / pendingItems.length : 0;
-
-    const avgNoEInvoiceAmount =
-      noEInvoiceItems.length > 0
-        ? noEInvoiceTotalAmount / noEInvoiceItems.length
-        : 0;
-
-    const totalPendingMonths = pendingItems.reduce(
-      (acc, b) => acc + b._pendingMonths,
-      0
-    );
-
-    const avgPendingMonths =
-      pendingItems.length > 0 ? totalPendingMonths / pendingItems.length : 0;
-
-    return {
-      totalCount: enrichedBills.length,
-      pendingCount: pendingItems.length,
-      noEInvoiceCount: noEInvoiceItems.length,
-      passedCount: passedItems.length,
-      pendingTotalAmount,
-      noEInvoiceTotalAmount,
-      passedTotalAmount,
-      avgPendingAmount,
-      avgNoEInvoiceAmount,
-      avgPendingMonths,
-    };
-  }, [enrichedBills]);
-
-  // Group filtered bills by contract File No
-  const groupedContractRows = useMemo(() => {
-    const map = new Map();
-
-    enrichedBills.forEach((bill) => {
-      const key = String(bill.fileno || "UNASSIGNED").trim();
-      if (!map.has(key)) {
-        const contract = findContractForFileNo(key) || {};
-        map.set(key, {
-          fileno: key,
-          contract,
-          bills: [],
-          pendingMonths: 0,
-          totalAmount: 0,
-          avgAmount: 0,
-        });
-      }
-      const group = map.get(key);
-      group.bills.push(bill);
-      group.pendingMonths = Math.max(group.pendingMonths, bill._pendingMonths);
-      group.totalAmount += bill._amount;
+    result.sort((a, b) => {
+      if (sortBy === "date-desc") return new Date(b.einvoicedate || 0) - new Date(a.einvoicedate || 0);
+      if (sortBy === "date-asc") return new Date(a.einvoicedate || 0) - new Date(b.einvoicedate || 0);
+      if (sortBy === "amount-desc") return (b.totalamount || 0) - (a.totalamount || 0);
+      if (sortBy === "amount-asc") return (a.totalamount || 0) - (b.totalamount || 0);
+      return 0;
     });
 
-    const list = Array.from(map.values()).map((g) => ({
-      ...g,
-      avgAmount: g.bills.length > 0 ? g.totalAmount / g.bills.length : 0,
-    }));
+    return result;
+  }, [bills, searchQuery, statusFilter, penaltyFilter, divisionFilter, sortBy, startDate, endDate, contractsMap, ownerFilter]);
 
-    if (sortBy === "pending-desc") {
-      list.sort((a, b) => b.pendingMonths - a.pendingMonths);
-    } else if (sortBy === "amount-desc") {
-      list.sort((a, b) => b.totalAmount - a.totalAmount);
+  const contractFilteredBills = useMemo(() => {
+    if (contractTab === "All") return filteredAndSortedBills;
+
+    return filteredAndSortedBills.filter((bill) => {
+      const contract = contractsMap[bill.fileno] || {};
+      return (contract.status || "").toLowerCase() === contractTab.toLowerCase();
+    });
+  }, [filteredAndSortedBills, contractsMap, contractTab]);
+
+  const groupedBills = useMemo(() => {
+    const groups = {};
+    contractFilteredBills.forEach((bill) => {
+      const key = String(bill.fileno || "").trim();
+      if (!groups[key]) {
+        groups[key] = [];
+      }
+      groups[key].push(bill);
+    });
+    return groups;
+  }, [contractFilteredBills]);
+
+  const allContracts = useMemo(() => {
+    let contracts = Object.values(contractsMap);
+
+    const normalizeFileNo = (value) =>
+      String(value || "").trim().toLowerCase();
+
+    // PENDING: Show only contracts that have never generated a bill
+    if (statusFilter === "PENDING") {
+      contracts = contracts.filter((contract) => {
+        const fileNo = normalizeFileNo(contract.fileno);
+
+        const hasBills = bills.some(
+          (bill) => normalizeFileNo(bill.fileno) === fileNo
+        );
+
+        if (hasBills) return false;
+
+        if (!contract.startdate) return false;
+
+        const start = new Date(contract.startdate);
+        const today = new Date();
+
+        if (isNaN(start.getTime())) return false;
+
+        const pendingMonths =
+          (today.getFullYear() - start.getFullYear()) * 12 +
+          (today.getMonth() - start.getMonth());
+
+        return pendingMonths > 0;
+      });
+
+      // Apply owner filter directly to contracts
+      if (ownerFilter !== "All") {
+        contracts = contracts.filter((contract) => {
+          const owner = String(contract.owner || "")
+            .trim()
+            .toLowerCase();
+
+          const isSub = owner === "sub" || owner.includes("sub ");
+
+          return ownerFilter === "Sub Only" ? isSub : !isSub;
+        });
+      }
     } else {
-      list.sort((a, b) =>
-        String(b.fileno).localeCompare(String(a.fileno), undefined, {
-          numeric: true,
-        })
+      // Existing filtering for other statuses
+      const matchingFileNos = new Set(
+        filteredAndSortedBills.map((b) => normalizeFileNo(b.fileno))
+      );
+
+      const isDateFiltered = Boolean(startDate || endDate);
+
+      if (
+        statusFilter === "E-Invoice_Pending" ||
+        statusFilter === "PASSED" ||
+        isDateFiltered ||
+        ownerFilter !== "All"
+      ) {
+        contracts = contracts.filter((c) =>
+          matchingFileNos.has(normalizeFileNo(c.fileno))
+        );
+      }
+    }
+
+    // Search filter
+    if (searchQuery.trim() !== "") {
+      const q = searchQuery.trim().toLowerCase();
+
+      contracts = contracts.filter(
+        (c) =>
+          normalizeFileNo(c.fileno).includes(q) ||
+          String(c.workname || "").toLowerCase().includes(q)
       );
     }
 
-    return list;
-  }, [enrichedBills, findContractForFileNo, sortBy]);
+    // Contract status filter
+    if (contractTab !== "All") {
+      contracts = contracts.filter(
+        (c) =>
+          String(c.status || "").toLowerCase() ===
+          contractTab.toLowerCase()
+      );
+    }
 
-  const totalPages = Math.max(1, Math.ceil(groupedContractRows.length / contractsPerPage));
+    // Division filter
+    if (divisionFilter !== "All") {
+      contracts = contracts.filter(
+        (c) => c.division === divisionFilter
+      );
+    }
 
-  const paginatedContractGroups = useMemo(() => {
+    if (statusFilter === "PENDING") {
+      return contracts.sort(
+        (a, b) => new Date(a.startdate) - new Date(b.startdate)
+      );
+    }
+
+    return contracts.sort((a, b) =>
+      String(b.fileno || "").localeCompare(
+        String(a.fileno || ""),
+        undefined,
+        { numeric: true }
+      )
+    );
+  }, [
+    contractsMap,
+    bills,
+    contractTab,
+    divisionFilter,
+    searchQuery,
+    statusFilter,
+    startDate,
+    endDate,
+    ownerFilter,
+    filteredAndSortedBills,
+  ]);
+
+  const totalPages = Math.ceil(allContracts.length / contractsPerPage) || 1;
+
+  const paginatedContracts = useMemo(() => {
     const start = (currentPage - 1) * contractsPerPage;
-    return groupedContractRows.slice(start, start + contractsPerPage);
-  }, [groupedContractRows, currentPage]);
+    return allContracts.slice(start, start + contractsPerPage);
+  }, [allContracts, currentPage]);
 
   const handleExportExcel = () => {
     try {
-      if (enrichedBills.length === 0) {
-        toast.warning("No bill summary records match the selected filters.");
+      if (contractFilteredBills.length === 0) {
+        toast.warning("No data matching applied filters to export.");
         return;
       }
 
-      const rows = enrichedBills.map((item, idx) => ({
-        "S. No": idx + 1,
-        "Bill No": item.billno || "N/A",
-        "File No": item.fileno || "-",
-        "Work Name": item._contract.workname || "-",
-        "Division": item._contract.division || "-",
-        "Bill Type": item._category.label,
-        "E-Invoice Taken": item._category.hasEInvoice ? "Yes" : "No",
-        "E-Invoice Date": item._category.hasEInvoice ? formatDate(item.einvoicedate) : "Not Taken",
-        "Period From": formatDate(item.billfrom),
-        "Period To": formatDate(item.billto),
-        "Pending Months": item._pendingMonths,
-        "Bill Amount": item._amount,
-      }));
+      const sortedBillsForExport = [...contractFilteredBills].sort((a, b) => {
+        const fileA = String(a.fileno || "").trim();
+        const fileB = String(b.fileno || "").trim();
+        return fileB.localeCompare(fileA, undefined, { numeric: true, sensitivity: 'base' });
+      });
 
-      const worksheet = XLSX.utils.json_to_sheet(rows);
+      const formatIfDate = (val, key) => {
+        if (!val) return "-";
+        const lowerKey = key.toLowerCase();
+        if (lowerKey.includes("date") || lowerKey.includes("dt")) {
+          const parsed = new Date(val);
+          if (!isNaN(parsed.getTime())) {
+            return parsed.toISOString().split('T')[0]; 
+          }
+        }
+        return val;
+      };
+     
+      const exportRows = sortedBillsForExport.map((bill) => {
+        const currentContract = contractsMap[bill.fileno] || {};
+        const gross = Number(bill.netamount || 0);
+        const penalty = Number(bill.penalty || 0);
+
+        return {
+          "File No": bill.fileno,
+          "Work Name": `${currentContract.workname || ""} - ${currentContract.division || ""}`,
+          "Bill No": bill.billno || "",
+          "E-Invoice Date": formatIfDate(bill.einvoicedate, "date"),
+          "Bill From": formatIfDate(bill.billfrom, "date"),
+          "Bill To": formatIfDate(bill.billto, "date"),
+          "Net Amount": Number(bill.netamount || ""),
+          "GST": Number(bill.gst || ""),
+          "Total Amount": Number(bill.totalamount || ""),
+          "Amount Passed": Number(bill.amountpssd || ""),
+          "Passed Date": formatIfDate(bill.billpassdt, "date"),
+          "TDS": Number(bill.tds || ""),
+          "GST TDS": Number(bill.gsttds || ""),
+          "CC": Number(bill.cc || ""),
+          "SD": Number(bill.sd || ""),
+          "ESI/PF Penalty": Number(bill.esi_pfpenalty || ""),
+          "Penalty": Number(bill.penalty || ""),
+          "Others": Number(bill.others || ""),
+          "Status": bill.status,
+          "Penalty %": gross ? ((penalty / gross) * 100).toFixed(2) + "%" : "0%"
+        };
+      });
+
+      const worksheet = XLSX.utils.json_to_sheet(exportRows);
       const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, "Pending Bill Summary");
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Ledger Account Summary");
 
-      const colWidths = Object.keys(rows[0] || {}).map((key) => ({
-        wch: Math.max(key.length, ...rows.map((r) => String(r[key] ?? "").length)) + 3,
+      const colWidths = Object.keys(exportRows[0] || {}).map((key) => ({
+        wch: Math.max(key.length, ...exportRows.map(row => String(row[key] ?? '').length)) + 3
       }));
       worksheet["!cols"] = colWidths;
 
-      XLSX.writeFile(
-        workbook,
-        `Pending_Bill_Details_Summary_${new Date().toISOString().split("T")[0]}.xlsx`
-      );
-      toast.success("Pending bill summary exported to Excel.");
+      XLSX.writeFile(workbook, `Contract_Complete_Report_${new Date().toISOString().split('T')[0]}.xlsx`);
+      toast.success("Excel ledger file generated successfully with all fields!");
     } catch (err) {
-      console.error(err);
-      toast.error("Failed to export Excel summary.");
+      console.error("Export failure: ", err);
+      toast.error("Failed to compile Excel file export");
     }
   };
 
+  const handleSave = async () => {
+    try {
+      const rawAmount = String(editData.amountpssd ?? "").trim();
+      const amount = Number(rawAmount.replace(/,/g, ""));
+
+      const hasPassedAmount =
+        rawAmount !== "" &&
+        Number.isFinite(amount) &&
+        amount > 0;
+
+      const payload = {
+        ...editData,
+        amountpssd: rawAmount === "" ? "" : amount,
+        status: hasPassedAmount ? "PASSED" : "PENDING",
+      };
+
+      await axios.put(
+        `${import.meta.env.VITE_APP_BACKEND}/api/v1/bills/update-bill/${editingBill}`,
+        payload
+      );
+
+      toast.success("Bill updated successfully");
+      setEditingBill(null);
+      setEditData({});
+      await loadData();
+    } catch (err) {
+      console.error("Bill update failed:", err.response?.data || err);
+      toast.error(
+        err.response?.data?.message || "Update failed"
+      );
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm("Delete this bill?")) return;
+
+    try {
+      await axios.delete(
+        `${import.meta.env.VITE_APP_BACKEND}/api/v1/bills/delete-bill/${id}`
+      );
+
+      toast.success("Bill deleted");
+      loadData();
+    } catch (err) {
+      toast.error("Delete failed");
+    }
+  };
+
+  const passedAmount = filteredAndSortedBills.reduce((sum, bill) => {
+    const value = String(bill.amountpssd || "").replace(/,/g, "").trim();
+    const amount = Number(value);
+    return sum + (Number.isFinite(amount) ? amount : 0);
+  }, 0);
+
+  const pendingAmount = filteredAndSortedBills
+    .filter(b => b.status !== "PASSED")
+    .reduce((sum, bill) => sum + Number(bill.totalamount || 0), 0);
+
+  const totalPenalty = filteredAndSortedBills.reduce((sum, bill) => {
+    return sum + Number(bill.penalty || 0);
+  }, 0);
+
+  const grandTotal = filteredAndSortedBills.reduce((sum, bill) => {
+    const value = String(bill.totalamount || "").replace(/,/g, "").trim();
+    const amount = Number(value);
+    return sum + (Number.isFinite(amount) ? amount : 0);
+  }, 0);
+
+  const formatIndianCurrency = (amount) => {
+    if (!Number.isFinite(amount)) return "0";
+    if (amount >= 10000000) {
+      return `${(amount / 10000000).toFixed(2)} Cr`;
+    }
+    if (amount >= 100000) {
+      return `${(amount / 100000).toFixed(2)} L`;
+    }
+    return amount.toLocaleString("en-IN");
+  };
+
+  const getPendingBillStatus = (bills, statusFilter) => {
+    if (!bills || bills.length === 0) return "No Bills";
+
+    let filteredBills = bills;
+
+    if (statusFilter === "E-Invoice_Pending") {
+      filteredBills = bills.filter((bill) => bill.status);
+    } else if (statusFilter === "PASSED") {
+      filteredBills = bills.filter((bill) => (bill.status || "") === "PASSED");
+    } else if (statusFilter === "PENDING") {
+      filteredBills = bills.filter((bill) => (bill.status || "") === "PENDING");
+    }
+
+    if (filteredBills.length === 0) return "No Matching Bills";
+
+    const passedBills = filteredBills.filter(
+      (bill) =>
+        bill.amountpssd !== null &&
+        bill.amountpssd !== undefined &&
+        bill.amountpssd !== "" &&
+        bill.amountpssd !== 0 &&
+        bill.amountpssd !== "0"
+    );
+
+    const sortedBills = [...passedBills].sort(
+      (a, b) => new Date(b.billto || 0) - new Date(a.billto || 0)
+    );
+    const sortedbll = [...filteredBills].sort(
+      (a, b) => new Date(b.billto || 0) - new Date(a.billto || 0)
+    );
+
+    const lastBill = sortedBills[0];
+    const lasttbill = sortedbll[0];
+
+    if (!lastBill?.billto) return "No Date Available";
+
+    const lastBillDate = new Date(lastBill.billto);
+    const lastBillDte = new Date(lasttbill.billto);
+    const today = new Date();
+
+    const lastMonthName = lastBillDate.toLocaleString("en-US", {
+      month: "short",
+      year: "numeric",
+    });
+
+    const yearDiff = today.getFullYear() - lastBillDte.getFullYear();
+    const monthDiff = today.getMonth() - lastBillDte.getMonth();
+    const pendingMonths = yearDiff * 12 + monthDiff - 1;
+
+    if (pendingMonths <= 0) {
+      return `Last Passed: ${lastMonthName} Up to date`;
+    }
+
+    return `Last Passed: ${lastMonthName}\n${pendingMonths} ${
+      pendingMonths === 1 ? "Month" : "Months"
+    } Pending`;
+  };
+
+  // Generates pending/unbilled months rows below existing bills
+  const getUnbilledMonthsList = (contract, contractBills) => {
+    if (!contract || (contract.status || "").toLowerCase() !== "active") return [];
+
+    const today = new Date();
+    // Up to last completed month
+    const endMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+
+    let startMonth = null;
+
+    if (contractBills && contractBills.length > 0) {
+      const sortedByDate = [...contractBills].sort(
+        (a, b) => new Date(b.billto || 0) - new Date(a.billto || 0)
+      );
+      const latestBill = sortedByDate[0];
+
+      if (latestBill?.billto) {
+        const lastDate = new Date(latestBill.billto);
+        startMonth = new Date(lastDate.getFullYear(), lastDate.getMonth() + 1, 1);
+      }
+    } else if (contract.startdate) {
+      const sDate = new Date(contract.startdate);
+      if (!isNaN(sDate.getTime())) {
+        startMonth = new Date(sDate.getFullYear(), sDate.getMonth(), 1);
+      }
+    }
+
+    if (!startMonth || startMonth > endMonth) return [];
+
+    const latestBillAmount =
+      contractBills.length > 0
+        ? Number(
+            [...contractBills].sort(
+              (a, b) => new Date(b.billto || 0) - new Date(a.billto || 0)
+            )[0]?.netamount || 0
+          )
+        : 0;
+
+    const monthlyAmount =
+      Number(
+        contract.monthlyamount ||
+          contract.monthly_amount ||
+          contract.rate ||
+          contract.amount ||
+          0
+      ) || latestBillAmount;
+
+    const pendingList = [];
+    let cursor = new Date(startMonth);
+
+    while (cursor <= endMonth) {
+      const monthLabel = cursor.toLocaleDateString("en-US", {
+        month: "short",
+        year: "numeric",
+      });
+
+      const firstDay = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+      const lastDay = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
+
+      pendingList.push({
+        id: `pending-${contract.fileno}-${cursor.getFullYear()}-${cursor.getMonth()}`,
+        monthLabel,
+        billfrom: firstDay,
+        billto: lastDay,
+        monthlyAmount,
+        status: "NOT TAKEN",
+      });
+
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+
+    return pendingList;
+  };
+
   return (
-    <Layout title="Pending Bill Details Summary">
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-slate-50 to-indigo-50/30 font-sans text-slate-800">
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          {/* Top Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div className="flex items-center gap-3">
-              <BackButton />
-              <div>
-                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
-                  Pending Bill Details Summary
-                </h1>
-                <p className="text-xs sm:text-sm text-slate-500">
-                  Bill type &amp; e-invoice status, pending months, serial/bill numbers, and average bill amount
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              {activeFilterCount > 0 && (
-                <button
-                  onClick={resetAllFilters}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-600 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl shadow-xs transition cursor-pointer"
-                >
-                  {/* <FaRotateLeft size={12} /> */}
-                  <span>Reset ({activeFilterCount})</span>
-                </button>
-              )}
-
+    <Layout title="Bill History Categorized - Manager">
+      <div className="flex flex-col bg-slate-50 min-h-screen font-sans">
+        {loading ? (
+          <div className="space-y-4 p-6">
+            {[...Array(5)].map((_, i) => (
+              <div key={i} className="bg-white rounded-xl h-32 animate-pulse border border-slate-200" />
+            ))}
+          </div>
+        ) : (
+          <main className="flex-1 p-6 overflow-x-hidden">
+            <BackButton />
+            {/* ====== FIXED HORIZONTAL SCROLL CONTROLS ====== */}
+            <div className="fixed bottom-6 right-6 z-50 flex gap-2 shadow-lg rounded-xl bg-white/80 backdrop-blur border border-slate-200 p-1.5">
               <button
-                onClick={handleExportExcel}
-                disabled
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-xl shadow-xs transition cursor-pointer"
+                onClick={() => {
+                  const containers = document.querySelectorAll(".bulk-ledger-container");
+                  containers.forEach(container => container.scrollBy({ left: -300, behavior: "smooth" }));
+                }}
+                className="p-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg transition-colors duration-150 focus:outline-none flex items-center justify-center"
+                title="Scroll Left"
               >
-                <FaFileDownload size={13} />
-                <span>Export Summary ({enrichedBills.length})</span>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-4 h-4">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+                </svg>
+              </button>
+              
+              <button
+                onClick={() => {
+                  const containers = document.querySelectorAll(".bulk-ledger-container");
+                  containers.forEach(container => container.scrollBy({ left: 300, behavior: "smooth" }));
+                }}
+                className="p-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg transition-colors duration-150 focus:outline-none flex items-center justify-center"
+                title="Scroll Right"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-4 h-4">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                </svg>
               </button>
             </div>
-          </div>
 
-          {loading ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[...Array(4)].map((_, i) => (
-                  <div
-                    key={i}
-                    className="h-28 bg-white rounded-2xl border border-slate-200/80 animate-pulse"
-                  />
-                ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+              {/* Pending Bills */}
+              <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-500">
+                  Pending Operations Checklist
+                </span>
+                <span className="text-sm font-bold text-red-600 bg-red-50 px-3 py-1 rounded-full">
+                  {filteredAndSortedBills.filter(b => b.status !== "PASSED").length} Bills
+                </span>
               </div>
-              <div className="h-44 bg-white rounded-2xl border border-slate-200/80 animate-pulse" />
-              <div className="h-80 bg-white rounded-2xl border border-slate-200/80 animate-pulse" />
+
+              {/* Pending Amount */}
+              <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-500">
+                  Pending for Pass Amount
+                </span>
+                <span className="text-sm font-bold text-orange-600 bg-orange-50 px-3 py-1 rounded-full">
+                  ₹ {formatIndianCurrency(pendingAmount)}
+                </span>
+              </div>
+
+              {/* Passed Amount */}
+              <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-500">
+                  Passed Amount
+                </span>
+                <span className="text-sm font-bold text-green-600 bg-green-50 px-3 py-1 rounded-full">
+                  ₹ {formatIndianCurrency(passedAmount)}
+                </span>
+              </div>
+
+              {/* Total Penalty */}
+              <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-500">
+                  Total Penalty
+                </span>
+                <span className="text-sm font-bold text-red-600 bg-red-50 px-3 py-1 rounded-full">
+                  ₹ {formatIndianCurrency(totalPenalty)}
+                </span>
+              </div>
+
+              <div className="bg-white border border-slate-200 p-4 rounded-xl shadow-sm flex items-center justify-between">
+                <span className="text-sm font-medium text-slate-500">
+                  Total Bill Amount
+                </span>
+                <span className="text-sm font-bold text-blue-600 bg-blue-50 px-3 py-1 rounded-full">
+                  ₹ {formatIndianCurrency(grandTotal)}
+                </span>
+              </div>
             </div>
-          ) : (
-            <>
-              {/* KPI Summary Cards (Average Amount & Pending Metrics) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-                <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs hover:shadow-sm transition">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      Average Pending Amount
-                    </span>
-                    <span className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
-                      <FaCalculator size={14} />
-                    </span>
-                  </div>
-                  <div className="text-2xl font-extrabold text-indigo-700 font-mono">
-                    ₹ {formatCompactINR(summaryStats.avgPendingAmount)}
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Across {summaryStats.pendingCount} pending bills (Total: ₹{" "}
-                    {formatCompactINR(summaryStats.pendingTotalAmount)})
-                  </p>
+
+            {/* FILTER & SORT ACTION CONTROLS */}
+            <div className="bg-white border border-slate-200 rounded-xl p-4 mb-6 shadow-sm space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="relative flex-1 max-w-md">
+                  <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                    <FaSearch size={14} />
+                  </span>
+                  <input
+                    type="text"
+                    className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-slate-700"
+                    placeholder="Type to search Bill No or File No..."
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                  />
                 </div>
 
-                <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs hover:shadow-sm transition">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      E-Invoice Not Taken
-                    </span>
-                    <span className="p-2 rounded-xl bg-rose-50 text-rose-600">
-                      <FaExclamationTriangle size={14} />
-                    </span>
-                  </div>
-                  <div className="text-2xl font-extrabold text-rose-600 font-mono">
-                    {summaryStats.noEInvoiceCount} Bills
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Avg amount: ₹ {formatCompactINR(summaryStats.avgNoEInvoiceAmount)}
-                  </p>
-                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={handleExportExcel}
+                    disabled={filteredAndSortedBills.length === 0}
+                    className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-bold px-4 py-2 rounded-lg shadow transition-all cursor-pointer"
+                  >
+                    <FaFileDownload size={13} />
+                    <span>Download Excel ({contractFilteredBills.length})</span>
+                  </button>
 
-                <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs hover:shadow-sm transition">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      Avg Pending Months
-                    </span>
-                    <span className="p-2 rounded-xl bg-amber-50 text-amber-600">
-                      <FaClock size={14} />
-                    </span>
-                  </div>
-                  <div className="text-2xl font-extrabold text-amber-600 font-mono">
-                    {summaryStats.avgPendingMonths.toFixed(1)} Mos
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Mean delay across active pending items
-                  </p>
-                </div>
-
-                <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs hover:shadow-sm transition">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      Passed Bills
-                    </span>
-                    <span className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
-                      <FaCheckCircle size={14} />
-                    </span>
-                  </div>
-                  <div className="text-2xl font-extrabold text-emerald-700 font-mono">
-                    {summaryStats.passedCount} Bills
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Passed value: ₹ {formatCompactINR(summaryStats.passedTotalAmount)}
-                  </p>
-                </div>
-              </div>
-
-              {/* Advanced Filter Panel */}
-              <section className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 mb-6 shadow-xs space-y-4">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  {/* Search */}
-                  <div className="relative flex-1 max-w-lg">
-                    <FaSearch
-                      size={13}
-                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                    />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => {
-                        setSearchQuery(e.target.value);
-                        setCurrentPage(1);
-                      }}
-                      placeholder="Search by Bill No, File No, or Work Name..."
-                      className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-slate-50 focus:bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition"
-                    />
-                  </div>
-
-                  {/* Quick Pill Tabs: Contract Status */}
-                  <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-                    {["All", "Active", "Closed", "Completed"].map((tab) => (
-                      <button
-                        key={tab}
-                        onClick={() => {
-                          setContractTab(tab);
-                          setCurrentPage(1);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                          contractTab === tab
-                            ? "bg-white text-indigo-700 shadow-2xs"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        {tab}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Secondary Filter Row */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 pt-3 border-t border-slate-100">
-                  {/* Bill Type / Status */}
-                  <div className="flex flex-col gap-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                      <FaFilter size={9} /> Bill Type
-                    </label>
+                  {/* Division Filter Dropdown */}
+                  <div className="flex items-center space-x-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+                    <FaBuilding size={11} className="text-slate-400" />
                     <select
-                      value={statusFilter}
-                      onChange={(e) => {
-                        setStatusFilter(e.target.value);
-                        setCurrentPage(1);
-                      }}
-                      className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer"
-                    >
-                      <option value="All">All Bill Types</option>
-                      <option value="No_EInvoice">E-Invoice Not Taken</option>
-                      <option value="E-Invoice_Pending">E-Invoice Pending</option>
-                      <option value="PENDING">All Pending</option>
-                      <option value="PASSED">Passed</option>
-                    </select>
-                  </div>
-
-                  {/* E-Invoice Flag */}
-                  <div className="flex flex-col gap-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                      <FaFileInvoice size={9} /> E-Invoice Status
-                    </label>
-                    <select
-                      value={eInvoiceFilter}
-                      onChange={(e) => {
-                        setEInvoiceFilter(e.target.value);
-                        setCurrentPage(1);
-                      }}
-                      className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer"
-                    >
-                      <option value="All">All E-Invoice States</option>
-                      <option value="Not_Taken">Not Taken Only</option>
-                      <option value="Taken">E-Invoice Taken</option>
-                    </select>
-                  </div>
-
-                  {/* Division */}
-                  <div className="flex flex-col gap-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                      <FaBuilding size={9} /> Division
-                    </label>
-                    <select
+                      className="bg-transparent text-xs font-semibold text-slate-600 focus:outline-none cursor-pointer"
                       value={divisionFilter}
                       onChange={(e) => {
                         setDivisionFilter(e.target.value);
                         setCurrentPage(1);
                       }}
-                      className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer"
                     >
                       <option value="All">All Divisions</option>
-                      {uniqueDivisions.map((div) => (
-                        <option key={div} value={div}>
-                          {div}
-                        </option>
+                      {uniqueDivisions.map(div => (
+                        <option key={div} value={div}>{div}</option>
                       ))}
                     </select>
                   </div>
 
-                  {/* Owner */}
-                  <div className="flex flex-col gap-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                      <FaLayerGroup size={9} /> Contract Owner
-                    </label>
+                  <div className="flex items-center space-x-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+                    <FaFilter size={12} className="text-slate-400" />
                     <select
-                      value={ownerFilter}
+                      className="bg-transparent text-xs font-semibold text-slate-600 focus:outline-none cursor-pointer"
+                      value={statusFilter}
                       onChange={(e) => {
-                        setOwnerFilter(e.target.value);
+                        setStatusFilter(e.target.value);
                         setCurrentPage(1);
                       }}
-                      className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer"
                     >
-                      <option value="All">All Owners</option>
-                      <option value="Sub Only">Sub Only</option>
-                      <option value="Remove Sub">Exclude Sub</option>
+                      <option value="All">All Statuses</option>
+                      <option value="PASSED">Bill Passed</option>
+                      <option value="E-Invoice_Pending">E-Invoice Pending</option>
+                      <option value="PENDING">Pending</option>
                     </select>
                   </div>
 
-                  {/* Pending Months Threshold */}
-                  <div className="flex flex-col gap-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                      <FaClock size={9} /> Min Pending Months
-                    </label>
+                  <div className="flex items-center space-x-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+                    <FaSortAmountDown size={12} className="text-slate-400" />
                     <select
-                      value={minPendingMonths}
-                      onChange={(e) => {
-                        setMinPendingMonths(Number(e.target.value));
-                        setCurrentPage(1);
-                      }}
-                      className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer"
-                    >
-                      <option value={0}>Any Months</option>
-                      <option value={1}>1+ Months</option>
-                      <option value={3}>3+ Months</option>
-                      <option value={6}>6+ Months</option>
-                      <option value={12}>12+ Months</option>
-                    </select>
-                  </div>
-
-                  {/* Sort By */}
-                  <div className="flex flex-col gap-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                      <FaSortAmountDown size={9} /> Sort By
-                    </label>
-                    <select
+                      className="bg-transparent text-xs font-semibold text-slate-600 focus:outline-none cursor-pointer"
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value)}
-                      className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:border-indigo-500 cursor-pointer"
                     >
-                      <option value="pending-desc">Pending Months: High to Low</option>
-                      <option value="pending-asc">Pending Months: Low to High</option>
-                      <option value="amount-desc">Amount: High to Low</option>
-                      <option value="amount-asc">Amount: Low to High</option>
                       <option value="date-desc">Date: Newest First</option>
                       <option value="date-asc">Date: Oldest First</option>
+                      <option value="amount-desc">Amount: High to Low</option>
+                      <option value="amount-asc">Amount: Low to High</option>
                     </select>
                   </div>
                 </div>
+              </div>
 
-                {/* Amount Slab & Date Range Row */}
-                <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-100 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-slate-500">Amount Slab:</span>
-                    {[
-                      { label: "All", value: "All" },
-                      { label: "< ₹1L", value: "under_1L" },
-                      { label: "₹1L – ₹5L", value: "1L_5L" },
-                      { label: "> ₹5L", value: "above_5L" },
-                    ].map((slab) => (
-                      <button
-                        key={slab.value}
-                        onClick={() => {
-                          setAmountRange(slab.value);
-                          setCurrentPage(1);
-                        }}
-                        className={`px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer ${
-                          amountRange === slab.value
-                            ? "bg-slate-800 text-white"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                        }`}
-                      >
-                        {slab.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3 text-slate-600">
-                    <div className="flex items-center gap-1.5">
-                      <FaCalendarAlt className="text-slate-400" />
-                      <span className="font-medium">From:</span>
-                      <input
-                        type="date"
-                        value={startDate}
-                        onChange={(e) => {
-                          setStartDate(e.target.value);
-                          setCurrentPage(1);
-                        }}
-                        className="border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 font-mono text-xs focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-medium">To:</span>
-                      <input
-                        type="date"
-                        value={endDate}
-                        onChange={(e) => {
-                          setEndDate(e.target.value);
-                          setCurrentPage(1);
-                        }}
-                        className="border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 font-mono text-xs focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                  </div>
+              {/* DATE RANGE FILTERS */}
+              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600">
+                <div className="flex items-center space-x-2">
+                  <FaCalendarAlt className="text-slate-400" />
+                  <span>From E-Invoice Date:</span>
+                  <input 
+                    type="date" 
+                    value={startDate} 
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="border border-slate-200 rounded-md p-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-700 font-mono"
+                  />
                 </div>
-              </section>
-
-              {/* Consolidated Pending Bill Details Table (Serial No, Bill No, Bill Type, Pending Months, Average Amount) */}
-              <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden mb-8">
-                <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm sm:text-base font-bold text-slate-800">
-                      Bill-Wise Pending &amp; E-Invoice Summary
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Showing {enrichedBills.length} matching bills • Average Pending Amount:{" "}
-                      <span className="font-bold text-indigo-700 font-mono">
-                        ₹ {formatCurrency(summaryStats.avgPendingAmount)}
-                      </span>
-                    </p>
-                  </div>
-                  <span className="text-xs font-bold text-slate-600 bg-white border border-slate-200 px-3 py-1 rounded-full self-start sm:self-auto">
-                    {groupedContractRows.length} Contracts
-                  </span>
+                <div className="flex items-center space-x-2">
+                  <span>To Date:</span>
+                  <input 
+                    type="date" 
+                    value={endDate} 
+                    onChange={(e) => {
+                      setEndDate(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="border border-slate-200 rounded-md p-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-700 font-mono"
+                  />
                 </div>
-
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-xs text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-100/90 text-slate-600 border-b border-slate-200 whitespace-nowrap">
-                        <th className="px-3.5 py-3 font-bold w-16">S. No</th>
-                        <th className="px-3.5 py-3 font-bold">Bill No</th>
-                        <th className="px-3.5 py-3 font-bold">File No &amp; Work</th>
-                        <th className="px-3.5 py-3 font-bold">Bill Type</th>
-                        <th className="px-3.5 py-3 font-bold">E-Invoice Date</th>
-                        <th className="px-3.5 py-3 font-bold text-center">Pending Months</th>
-                        <th className="px-3.5 py-3 font-bold text-right">Bill Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {enrichedBills.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={7}
-                            className="px-6 py-12 text-center text-slate-400 font-medium"
-                          >
-                            No bills match the current filter criteria.
-                          </td>
-                        </tr>
-                      ) : (
-                        enrichedBills.map((item, index) => (
-                          <tr
-                            key={item._id || `${item.fileno}-${index}`}
-                            className="hover:bg-indigo-50/30 transition-colors"
-                          >
-                            <td className="px-3.5 py-3 font-mono text-slate-500">
-                              {index + 1}
-                            </td>
-                            <td className="px-3.5 py-3 font-mono font-bold text-indigo-700 whitespace-nowrap">
-                              {item.billno || "N/A"}
-                            </td>
-                            <td className="px-3.5 py-3">
-                              <div className="font-mono font-semibold text-slate-800">
-                                {item.fileno || "-"}
-                              </div>
-                              <div className="text-[11px] text-slate-500 truncate max-w-xs">
-                                {item._contract.workname || "Contract Ledger"}
-                                {item._contract.division ? ` • ${item._contract.division}` : ""}
-                              </div>
-                            </td>
-                            <td className="px-3.5 py-3 whitespace-nowrap">
-                              <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${item._category.badgeClass}`}
-                              >
-                                {item._category.label}
-                              </span>
-                            </td>
-                            <td className="px-3.5 py-3 font-mono text-slate-600 whitespace-nowrap">
-                              {item._category.hasEInvoice
-                                ? formatDate(item.einvoicedate)
-                                : "Not Taken"}
-                            </td>
-                            <td className="px-3.5 py-3 text-center font-mono whitespace-nowrap">
-                              {item._pendingMonths > 0 ? (
-                                <span className="inline-block px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 font-bold">
-                                  {item._pendingMonths}{" "}
-                                  {item._pendingMonths === 1 ? "Month" : "Months"}
-                                </span>
-                              ) : (
-                                <span className="text-slate-400">-</span>
-                              )}
-                            </td>
-                            <td className="px-3.5 py-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
-                              ₹ {formatCurrency(item._amount)}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                    {enrichedBills.length > 0 && (
-                      <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-bold text-slate-800">
-                        <tr>
-                          <td colSpan={6} className="px-3.5 py-3 text-right text-slate-600">
-                            Average Amount (Filtered Bills):
-                          </td>
-                          <td className="px-3.5 py-3 text-right font-mono text-indigo-700">
-                            ₹{" "}
-                            {formatCurrency(
-                              enrichedBills.reduce((s, b) => s + b._amount, 0) /
-                                enrichedBills.length
-                            )}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    )}
-                  </table>
-                </div>
-              </section>
-
-              {/* Contract-Grouped Compact Summary Cards */}
-              <section className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">
-                    Contract-Wise Average &amp; Pending Overview
-                  </h2>
-                  <span className="text-xs text-slate-500">
-                    Page {currentPage} of {totalPages}
-                  </span>
-                </div>
-
-                {paginatedContractGroups.map((group) => (
-                  <div
-                    key={group.fileno}
-                    className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                {(startDate || endDate) && (
+                  <button 
+                    onClick={() => { setStartDate(""); setEndDate(""); setCurrentPage(1); }}
+                    className="text-red-500 hover:text-red-700 underline font-semibold cursor-pointer ml-auto"
                   >
-                    <div className="flex items-start gap-3">
-                      <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 shrink-0">
-                        <FaFolderOpen size={16} />
-                      </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                            File: {group.fileno}
-                          </span>
-                          <h3 className="text-sm font-bold text-slate-900">
-                            {group.contract.workname || "Contract Account"}
-                          </h3>
-                          {group.contract.division && (
-                            <span className="text-xs text-slate-500">
-                              ({group.contract.division})
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-slate-500 mt-1">
-                          Bills listed: <strong className="text-slate-700">{group.bills.length}</strong> •
-                          Max Pending:{" "}
-                          <strong className="text-orange-600">
-                            {group.pendingMonths} {group.pendingMonths === 1 ? "Month" : "Months"}
-                          </strong>
-                        </p>
-                      </div>
-                    </div>
+                    Clear Range
+                  </button>
+                )}
+              </div>
+            </div>
 
-                    <div className="flex flex-wrap items-center gap-4 lg:text-right font-mono">
-                      <div>
-                        <div className="text-[10px] uppercase font-sans font-bold text-slate-400">
-                          Average Amount
-                        </div>
-                        <div className="text-sm font-extrabold text-indigo-700">
-                          ₹ {formatCurrency(group.avgAmount)}
-                        </div>
-                      </div>
-                      <div className="border-l border-slate-200 pl-4">
-                        <div className="text-[10px] uppercase font-sans font-bold text-slate-400">
-                          Total Amount
-                        </div>
-                        <div className="text-sm font-extrabold text-slate-900">
-                          ₹ {formatCurrency(group.totalAmount)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+            {/* OWNER FILTER BUTTONS & CONTRACT STATUS TABS */}
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+              {/* Owner Filter Toggle */}
+              <div className="flex items-center bg-white border border-slate-200 p-1 rounded-xl shadow-sm gap-1">
+                {[
+                  { label: "All", value: "All" },
+                  { label: "Sub Only", value: "Sub Only" },
+                  { label: "Remove Sub", value: "Remove Sub" },
+                ].map((item) => (
+                  <button
+                    key={item.value}
+                    onClick={() => {
+                      setOwnerFilter(item.value);
+                      setCurrentPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      ownerFilter === item.value
+                        ? "bg-slate-800 text-white shadow"
+                        : "text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
                 ))}
-              </section>
+              </div>
 
-              {/* Pagination */}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-between mt-6 bg-white px-4 py-3 rounded-2xl border border-slate-200/80 shadow-xs">
+              {/* Status Tabs */}
+              <div className="flex gap-2">
+                {["All", "Active", "Closed", "Completed"].map((tab) => (
                   <button
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition cursor-pointer"
+                    key={tab}
+                    onClick={() => {
+                      setContractTab(tab);
+                      setCurrentPage(1);
+                    }}
+                    className={`px-4 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      contractTab === tab
+                        ? "bg-indigo-600 text-white shadow"
+                        : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+                    }`}
                   >
-                    <FaChevronLeft size={11} />
-                    <span>Previous</span>
+                    {tab}
                   </button>
+                ))}
+              </div>
+            </div>
 
-                  <span className="text-xs font-medium text-slate-600">
-                    Page <strong className="text-slate-900">{currentPage}</strong> of{" "}
-                    <strong className="text-slate-900">{totalPages}</strong>
-                  </span>
+            {/* WORKBOOK BUNDLES GRID */}
+            {paginatedContracts.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-xl p-12 text-center shadow-sm">
+                <p className="text-slate-400 font-medium">No ledger accounts or bill items match your adjustments.</p>
+              </div>
+            ) : (
+              paginatedContracts.map((contract) => {
+                const fileno = contract.fileno;
+                const currentContract = contract || contractsMap[fileno] || {};
 
-                  <button
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl transition cursor-pointer"
-                  >
-                    <span>Next</span>
-                    <FaChevronRight size={11} />
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </main>
+                const contractBills = groupedBills[fileno] || [];
+                const pendingMonthsRows =
+                  statusFilter === "All" || statusFilter === "PENDING"
+                    ? getUnbilledMonthsList(currentContract, contractBills)
+                    : [];
+
+                const contractTotals = contractBills.reduce((acc, bill) => {
+                  acc.totalamount += (Number(bill.totalamount) || 0);
+                  acc.gst += (Number(bill.gst) || (Number(bill.totalamount || 0) * 0.18));
+                  acc.grossTotal += (Number(bill.totalamount || 0) + Number(bill.gst || (bill.totalamount || 0) * 0.18));
+                  acc.netamount += (Number(bill.netamount) || 0);
+                  acc.amountpssd += (Number(bill.amountpssd) || 0);
+                  acc.tds += (Number(bill.tds) || 0);
+                  acc.gsttds += (Number(bill.gsttds) || 0);
+                  acc.cc += (Number(bill.cc) || 0);
+                  acc.sd += (Number(bill.sd) || 0);
+                  acc.esi_pfpenalty += (Number(bill.esi_pfpenalty) || 0);
+                  acc.penalty += (Number(bill.penalty) || 0);
+                  acc.others += (Number(bill.others) || 0);
+                  return acc;
+                }, { totalamount: 0, gst: 0, grossTotal: 0, netamount: 0, amountpssd: 0, tds: 0, gsttds: 0, cc: 0, sd: 0, esi_pfpenalty: 0, penalty: 0, others: 0 });
+
+                return (
+                  <div key={fileno} className="mb-10 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                    <div className="bg-slate-100 px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-center space-x-3">
+                        <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg">
+                          <FaFolderOpen size={18} />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <h2 className="text-sm font-bold text-slate-800">
+                            {currentContract.workname || "Contract Ledger Account"}
+                          </h2>
+                          <h2 className="text-sm font-bold text-slate-800">
+                            {currentContract.division || ""}
+                          </h2>
+                          <p className="text-sm text-slate-500 font-mono">File No: {fileno}</p>
+                          <span className="text-xs px-2 py-0.5 rounded font-bold bg-green-50 text-green-700 border border-green-200 uppercase">
+                            {currentContract.status || "N/A"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-700 bg-white border border-slate-200 px-3 py-1 rounded-full">
+                          {contractBills.length} {contractBills.length === 1 ? "Bill Viewable" : "Bills Viewable"}
+                        </span>
+
+                        <span className="text-xs font-bold text-slate-700 bg-white border border-slate-200 px-3 py-1 rounded-full">
+                          {currentContract?.status === "Active" ? getPendingBillStatus(contractBills, statusFilter) : ""}
+                        </span>
+                      </div>
+                    </div>
+
+                    {contractBills.length === 0 && pendingMonthsRows.length === 0 ? (
+                      <div className="p-8 text-center text-slate-400 text-sm">
+                        No bills or pending months available for this contract.
+                      </div>
+                    ) : (
+                      <>
+                        {/* Desktop View Table */}
+                        <div className="bulk-ledger-container hidden xl:block max-h-[600px] overflow-auto bg-white rounded-xl shadow-sm border border-slate-200 scroll-smooth">   
+                          <table className="min-w-full text-[11px] font-medium text-slate-700 border-collapse"> 
+                            <thead>
+                              <tr className="bg-slate-50 text-slate-600 border-b border-slate-200 whitespace-nowrap">
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-center font-bold">E-Invoice Date</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-center font-bold">Bill No.</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-center font-bold">Period From</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-center font-bold">Period To</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-right font-bold">Net Amount</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-right font-bold">GST</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-right font-bold">Gross Total</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-right font-bold text-emerald-700">Amount Passed</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-center font-bold">Passed Date</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-right font-bold">TDS</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-right font-bold">GST TDS</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-right font-bold">CC Deduction</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-right font-bold">Sec. Deposit (SD)</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-right font-bold text-red-500">ESI/PF Penalty</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-right font-bold text-red-600">Penalty</th>
+                                <th className="px-2 py-2.5 border-r border-slate-200 text-right font-bold">Other Deductions</th>
+                                <th className="px-2 py-2 text-center font-bold">Status</th>
+                                {auth.user.role !== 3 && (
+                                  <th className="px-2 py-2 text-center font-bold">Action</th>
+                                )}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200 font-mono text-slate-800">
+                              {contractBills.map((bill) => {
+                                const isEditing = editingBill === bill._id;
+                                const gross = Number(isEditing ? editData.netamount : bill.netamount) || 0;
+                                const penaltyAmt = Number(isEditing ? editData.penalty : bill.penalty) || 0;
+                                const calculatedPercentage = gross > 0 ? ((penaltyAmt / gross) * 100).toFixed(1) : "0.0";
+
+                                return (
+                                  <tr key={bill._id} className="hover:bg-slate-50/50 transition-colors whitespace-nowrap">
+                                    <td className="px-2 py-2 border-r border-slate-200 text-center text-slate-500">
+                                      {isEditing ? (
+                                        <input 
+                                          type="date" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-24"
+                                          value={formatToInputDate(editData.einvoicedate)}
+                                          onChange={(e) => setEditData({ ...editData, einvoicedate: e.target.value })}
+                                        />
+                                      ) : formatDate(bill.einvoicedate)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-center font-bold text-indigo-600">
+                                      {isEditing ? (
+                                        <input 
+                                          type="text" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-16 text-center"
+                                          value={editData.billno || ""}
+                                          onChange={(e) => setEditData({ ...editData, billno: e.target.value })}
+                                        />
+                                      ) : bill.billno || "N/A"}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-center text-slate-500">
+                                      {isEditing ? (
+                                        <input 
+                                          type="date" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-24"
+                                          value={formatToInputDate(editData.billfrom)}
+                                          onChange={(e) => setEditData({ ...editData, billfrom: e.target.value })}
+                                        />
+                                      ) : formatDate(bill.billfrom)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-center text-slate-500">
+                                      {isEditing ? (
+                                        <input 
+                                          type="date" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-24"
+                                          value={formatToInputDate(editData.billto)}
+                                          onChange={(e) => setEditData({ ...editData, billto: e.target.value })}
+                                        />
+                                      ) : formatDate(bill.billto)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-right font-semibold">
+                                      {isEditing ? (
+                                        <input 
+                                          type="number" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-20 text-right"
+                                          value={editData.netamount || ""}
+                                          onChange={(e) => setEditData({ ...editData, netamount: e.target.value })}
+                                        />
+                                      ) : formatCurrency(bill.netamount)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-600">
+                                      {isEditing ? (
+                                        <input 
+                                          type="number" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-16 text-right"
+                                          value={editData.gst || ""}
+                                          onChange={(e) => setEditData({ ...editData, gst: e.target.value })}
+                                        />
+                                      ) : formatCurrency(bill.gst)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-right font-bold text-slate-900 bg-slate-50/50">
+                                      {isEditing ? (
+                                        <input 
+                                          type="number" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-20 text-right"
+                                          value={editData.totalamount || ""}
+                                          onChange={(e) => setEditData({ ...editData, totalamount: e.target.value })}
+                                        />
+                                      ) : formatCurrency(bill.totalamount)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-right text-emerald-700 font-bold bg-emerald-50/20">
+                                      {isEditing ? (
+                                        <input
+                                          type="number"
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-20 text-right"
+                                          value={editData.amountpssd ?? ""}
+                                          onChange={(e) => {
+                                            const amount = e.target.value;
+                                            const hasPassedAmount =
+                                              amount.trim() !== "" && Number(amount) > 0;
+
+                                            setEditData((prev) => ({
+                                              ...prev,
+                                              amountpssd: amount,
+                                              status: hasPassedAmount ? "PASSED" : "PENDING",
+                                            }));
+                                          }}
+                                        />
+                                      ) : formatCurrency(bill.amountpssd || 0)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-center text-slate-500">
+                                      {isEditing ? (
+                                        <input 
+                                          type="date" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-24"
+                                          value={formatToInputDate(editData.billpassdt)}
+                                          onChange={(e) => setEditData({ ...editData, billpassdt: e.target.value })}
+                                        />
+                                      ) : formatDate(bill.billpassdt)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-600">
+                                      {isEditing ? (
+                                        <input 
+                                          type="number" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-14 text-right"
+                                          value={editData.tds || ""}
+                                          onChange={(e) => setEditData({ ...editData, tds: e.target.value })}
+                                        />
+                                      ) : formatCurrency(bill.tds || 0)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-600">
+                                      {isEditing ? (
+                                        <input 
+                                          type="number" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-14 text-right"
+                                          value={editData.gsttds || ""}
+                                          onChange={(e) => setEditData({ ...editData, gsttds: e.target.value })}
+                                        />
+                                      ) : formatCurrency(bill.gsttds || 0)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-600">
+                                      {isEditing ? (
+                                        <input 
+                                          type="number" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-14 text-right"
+                                          value={editData.cc || ""}
+                                          onChange={(e) => setEditData({ ...editData, cc: e.target.value })}
+                                        />
+                                      ) : formatCurrency(bill.cc || 0)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-600">
+                                      {isEditing ? (
+                                        <input 
+                                          type="number" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-14 text-right"
+                                          value={editData.sd || ""}
+                                          onChange={(e) => setEditData({ ...editData, sd: e.target.value })}
+                                        />
+                                      ) : formatCurrency(bill.sd || 0)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-right text-red-500">
+                                      {isEditing ? (
+                                        <input 
+                                          type="number" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-14 text-right"
+                                          value={editData.esi_pfpenalty || ""}
+                                          onChange={(e) => setEditData({ ...editData, esi_pfpenalty: e.target.value })}
+                                        />
+                                      ) : formatCurrency(bill.esi_pfpenalty || 0)}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-right text-red-600 font-bold bg-red-50/10">
+                                      {isEditing ? (
+                                        <div className="flex flex-col items-end">
+                                          <input 
+                                            type="number" 
+                                            className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-14 text-right"
+                                            value={editData.penalty || ""}
+                                            onChange={(e) => setEditData({ ...editData, penalty: e.target.value })}
+                                          />
+                                          <span className="text-[9px] text-slate-400 font-sans font-normal">({calculatedPercentage}%)</span>
+                                        </div>
+                                      ) : (
+                                        <>
+                                          {formatCurrency(penaltyAmt)} <span className="text-[9px] text-slate-400 font-sans font-normal">({calculatedPercentage}%)</span>
+                                        </>
+                                      )}
+                                    </td>
+                                    <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-600">
+                                      {isEditing ? (
+                                        <input 
+                                          type="number" 
+                                          className="border border-slate-300 rounded px-1 py-0.5 text-[11px] w-14 text-right"
+                                          value={editData.other_deductions || ""}
+                                          onChange={(e) => setEditData({ ...editData, other_deductions: e.target.value })}
+                                        />
+                                      ) : formatCurrency(bill.other_deductions || 0)}
+                                    </td>
+                                    <td className="px-2 py-2 text-center font-sans">
+                                      {isEditing ? (
+                                        <select
+                                          className="border border-slate-300 rounded text-[11px] p-0.5"
+                                          value={editData.status || "PENDING"}
+                                          onChange={(e) => setEditData({ ...editData, status: e.target.value })}
+                                        >
+                                          <option value="PENDING">Pending</option>
+                                          <option value="PASSED">Bill Passed</option>
+                                        </select>
+                                      ) : (
+                                        <span className={`inline-block px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
+                                          bill.status === "PASSED" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"
+                                        }`}>
+                                          {bill.status || "PENDING"}
+                                        </span>
+                                      )}
+                                    </td>
+                                    {auth.user.role !== 3 && (
+                                      <td className="px-2 py-2 text-center">
+                                        {isEditing ? (
+                                          <div className="flex justify-center gap-2">
+                                            <button
+                                              onClick={handleSave}
+                                              className="text-emerald-600 hover:text-emerald-800"
+                                              title="Save"
+                                            >
+                                              <FaSave size={14} />
+                                            </button>
+                                            <button
+                                              onClick={() => setEditingBill(null)}
+                                              className="text-slate-500 hover:text-slate-700"
+                                              title="Cancel"
+                                            >
+                                              <FaTimes size={14} />
+                                            </button>
+                                          </div>
+                                        ) : (
+                                          <div className="flex justify-center gap-2">
+                                            <button
+                                              onClick={() => {
+                                                setEditingBill(bill._id);
+                                                setEditData({ ...bill });
+                                              }}
+                                              className="text-blue-600 hover:text-blue-800"
+                                              title="Edit Inline"
+                                            >
+                                              <FaEdit size={14} />
+                                            </button>
+                                            <button
+                                              onClick={() => handleDelete(bill._id)}
+                                              className="text-red-600 hover:text-red-800"
+                                              title="Delete"
+                                            >
+                                              <FaTrash size={14} />
+                                            </button>
+                                          </div>
+                                        )}
+                                      </td>
+                                    )}
+                                  </tr>
+                                );
+                              })}
+
+                              {/* Pending / Unbilled Months Rows */}
+                              {pendingMonthsRows.map((pending,index) => (
+                                <tr
+                                  key={pending.id}
+                                  className="bg-rose-50/40 hover:bg-rose-50/70 transition-colors whitespace-nowrap"
+                                >
+                                  <td className="px-2 py-2 border-r border-slate-200 text-center text-slate-400">
+                                   -
+                                  </td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-center font-bold text-rose-600">
+                                     {index+1}-{pending.monthLabel}
+                                  </td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-center text-slate-500">
+                                    {formatDate(pending.billfrom)}
+                                  </td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-center text-slate-500">
+                                    {formatDate(pending.billto)}
+                                  </td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-right font-semibold text-slate-700">
+                                    {pending.monthlyAmount > 0 ? formatCurrency(pending.monthlyAmount) : "-"}
+                                  </td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-400">-</td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-400">-</td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-400">-</td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-center text-slate-400">-</td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-400">-</td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-400">-</td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-400">-</td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-400">-</td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-400">-</td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-400">-</td>
+                                  <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-400">-</td>
+                                  <td className="px-2 py-2 text-center font-sans">
+                                    <span className="inline-block px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                                      {pending.status}
+                                    </span>
+                                  </td>
+                                  {auth.user.role !== 3 && (
+                                    <td className="px-2 py-2 text-center text-slate-400">-</td>
+                                  )}
+                                </tr>
+                              ))}
+                            </tbody>
+                            <tfoot className="border-t-2 border-slate-400 bg-slate-100 font-mono text-slate-900 font-bold whitespace-nowrap sticky bottom-0">
+                              <tr>
+                                <td colSpan="4" className="px-2 py-3 border-r border-slate-300 text-center font-sans text-[10px] tracking-wider text-slate-500 uppercase">Total Summary</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-right text-indigo-900 bg-slate-200/40">{formatCurrency(contractTotals.netamount)}</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-right text-slate-700">{formatCurrency(contractTotals.gst)}</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-right bg-slate-200/50">{formatCurrency(contractTotals.totalamount)}</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-right text-emerald-800 bg-emerald-50 font-extrabold">{formatCurrency(contractTotals.amountpssd)}</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-center text-slate-400">-</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-right text-slate-700">{formatCurrency(contractTotals.tds)}</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-right text-slate-700">{formatCurrency(contractTotals.gsttds)}</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-right text-slate-700">{formatCurrency(contractTotals.cc)}</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-right text-slate-700">{formatCurrency(contractTotals.sd)}</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-right text-red-700">{formatCurrency(contractTotals.esi_pfpenalty)}</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-right text-red-700 bg-red-50/40">{formatCurrency(contractTotals.penalty)}</td>
+                                <td className="px-2 py-3 border-r border-slate-300 text-right text-slate-700">{formatCurrency(contractTotals.others)}</td>
+                              </tr>
+                            </tfoot>
+                          </table>
+                        </div>
+
+                        {/* Mobile Excel-Style Single Row Bill Layout */}
+                        <div className="block xl:hidden bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+
+                          {/* Header */}
+                          <div className="bg-slate-900 px-4 py-3 flex items-center justify-between">
+                            <div>
+                              <h3 className="text-sm font-bold text-white tracking-wide">
+                                CONTRACT BILL REGISTER
+                              </h3>
+                              <p className="text-[10px] text-slate-400 mt-0.5">
+                                Financial Statement
+                              </p>
+                            </div>
+                            <span className="text-xs font-bold text-white bg-white/10 px-2.5 py-1 rounded-md">
+                              {contractBills.length} Bills
+                              {pendingMonthsRows.length > 0 ? ` + ${pendingMonthsRows.length} Pending` : ""}
+                            </span>
+                          </div>
+
+                          {/* Scrollable Excel Table */}
+                          <div className="overflow-x-auto overscroll-x-contain">
+                            <table className="w-full min-w-[1050px] border-collapse text-xs">
+
+                              {/* Table Header */}
+                              <thead>
+                                <tr className="bg-slate-100 text-slate-600 border-b-2 border-slate-300">
+                                  <th className="sticky left-0 z-20 bg-slate-100 px-3 py-3 text-left font-bold border-r border-slate-300 w-[110px]">
+                                    Bill No.
+                                  </th>
+                                  <th className="px-3 py-3 text-left font-bold border-r border-slate-200 w-[115px]">
+                                    Status
+                                  </th>
+                                  <th className="px-3 py-3 text-left font-bold border-r border-slate-200 w-[120px]">
+                                    E-Invoice Date
+                                  </th>
+                                  <th className="px-3 py-3 text-left font-bold border-r border-slate-200 w-[110px]">
+                                    Period From
+                                  </th>
+                                  <th className="px-3 py-3 text-left font-bold border-r border-slate-200 w-[110px]">
+                                    Period To
+                                  </th>
+                                  <th className="px-3 py-3 text-right font-bold border-r border-slate-200 w-[130px]">
+                                    Base Amount
+                                  </th>
+                                  <th className="px-3 py-3 text-right font-bold border-r border-slate-200 w-[110px]">
+                                    GST (18%)
+                                  </th>
+                                  <th className="px-3 py-3 text-right font-bold border-r border-slate-200 w-[130px]">
+                                    Gross Total
+                                  </th>
+                                  <th className="px-3 py-3 text-left font-bold border-r border-slate-200 w-[115px]">
+                                    Passed Date
+                                  </th>
+                                  <th className="px-3 py-3 text-right font-bold w-[130px]">
+                                    Amount Passed
+                                  </th>
+                                </tr>
+                              </thead>
+
+                              {/* Table Body */}
+                              <tbody>
+                                {contractBills.map((bill, index) => {
+                                  const gross = Number(bill.totalamount) || 0;
+                                  const computedGst = Number(bill.gst || gross * 0.18);
+
+                                  return (
+                                    <tr
+                                      key={bill._id}
+                                      className={`border-b border-slate-200 transition-colors hover:bg-indigo-50/60 ${
+                                        index % 2 === 0 ? "bg-white" : "bg-slate-50"
+                                      }`}
+                                    >
+                                      <td className={`sticky left-0 z-10 px-3 py-3 font-bold text-indigo-700 font-mono border-r border-slate-200 ${
+                                        index % 2 === 0 ? "bg-white" : "bg-slate-50"
+                                      }`}>
+                                        #{bill.billno || "N/A"}
+                                      </td>
+
+                                      <td className="px-3 py-3 border-r border-slate-200">
+                                        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap font-bold text-[10px] uppercase ${
+                                          bill.status === "PASSED"
+                                            ? "text-emerald-700"
+                                            : bill.status === "CANCELLED"
+                                            ? "text-red-600"
+                                            : "text-amber-600"
+                                        }`}>
+                                          <span className={`w-1.5 h-1.5 rounded-full ${
+                                            bill.status === "PASSED"
+                                              ? "bg-emerald-500"
+                                              : bill.status === "CANCELLED"
+                                              ? "bg-red-500"
+                                              : "bg-amber-500"
+                                          }`} />
+                                          {bill.status || "Processing"}
+                                        </span>
+                                      </td>
+
+                                      <td className="px-3 py-3 whitespace-nowrap text-slate-600 font-mono border-r border-slate-200">
+                                        {formatDate(bill.einvoicedate)}
+                                      </td>
+
+                                      <td className="px-3 py-3 whitespace-nowrap text-slate-600 font-mono border-r border-slate-200">
+                                        {formatDate(bill.billfrom)}
+                                      </td>
+
+                                      <td className="px-3 py-3 whitespace-nowrap text-slate-600 font-mono border-r border-slate-200">
+                                        {formatDate(bill.billto)}
+                                      </td>
+
+                                      <td className="px-3 py-3 text-right whitespace-nowrap font-semibold text-slate-800 font-mono tabular-nums border-r border-slate-200">
+                                        ₹ {formatCurrency(gross)}
+                                      </td>
+
+                                      <td className="px-3 py-3 text-right whitespace-nowrap text-slate-600 font-mono tabular-nums border-r border-slate-200">
+                                        ₹ {formatCurrency(computedGst)}
+                                      </td>
+
+                                      <td className="px-3 py-3 text-right whitespace-nowrap font-bold text-indigo-700 font-mono tabular-nums border-r border-slate-200">
+                                        ₹ {formatCurrency(gross + computedGst)}
+                                      </td>
+
+                                      <td className="px-3 py-3 whitespace-nowrap text-slate-600 font-mono border-r border-slate-200">
+                                        {formatDate(bill.billpassdt)}
+                                      </td>
+
+                                      <td className="px-3 py-3 text-right whitespace-nowrap font-bold text-emerald-700 font-mono tabular-nums">
+                                        ₹ {formatCurrency(bill.amountpssd || 0)}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+
+                                {/* Pending / Unbilled Months Rows (Mobile) */}
+                                {pendingMonthsRows.map((pending) => (
+                                  <tr
+                                    key={pending.id}
+                                    className="border-b border-slate-200 bg-rose-50/40 hover:bg-rose-50/70 transition-colors"
+                                  >
+                                    <td className="sticky left-0 z-10 px-3 py-3 font-bold text-rose-600 font-mono border-r border-slate-200 bg-rose-50">
+                                      {pending.monthLabel}
+                                    </td>
+
+                                    <td className="px-3 py-3 border-r border-slate-200">
+                                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-bold text-[10px] uppercase text-rose-600">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                        {pending.status}
+                                      </span>
+                                    </td>
+
+                                    <td className="px-3 py-3 whitespace-nowrap text-slate-400 font-mono border-r border-slate-200">
+                                      -
+                                    </td>
+
+                                    <td className="px-3 py-3 whitespace-nowrap text-slate-600 font-mono border-r border-slate-200">
+                                      {formatDate(pending.billfrom)}
+                                    </td>
+
+                                    <td className="px-3 py-3 whitespace-nowrap text-slate-600 font-mono border-r border-slate-200">
+                                      {formatDate(pending.billto)}
+                                    </td>
+
+                                    <td className="px-3 py-3 text-right whitespace-nowrap font-semibold text-slate-800 font-mono tabular-nums border-r border-slate-200">
+                                      {pending.monthlyAmount > 0 ? `₹ ${formatCurrency(pending.monthlyAmount)}` : "-"}
+                                    </td>
+
+                                    <td className="px-3 py-3 text-right text-slate-400 border-r border-slate-200">-</td>
+                                    <td className="px-3 py-3 text-right text-slate-400 border-r border-slate-200">-</td>
+                                    <td className="px-3 py-3 text-left text-slate-400 border-r border-slate-200">-</td>
+                                    <td className="px-3 py-3 text-right text-slate-400">-</td>
+                                  </tr>
+                                ))}
+
+                                {contractBills.length === 0 && pendingMonthsRows.length === 0 && (
+                                  <tr>
+                                    <td colSpan={10} className="py-10 text-center text-slate-400">
+                                      No contract bills found
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+
+                              {/* Footer */}
+                              {(contractBills.length > 0 || pendingMonthsRows.length > 0) && (
+                                <tfoot>
+                                  <tr className="bg-slate-100 border-t-2 border-slate-300">
+                                    <td colSpan={10} className="px-3 py-3 text-right">
+                                      <span className="text-[10px] uppercase font-bold text-slate-500">
+                                        Total Records: {contractBills.length} Bills ({pendingMonthsRows.length} Pending)
+                                      </span>
+                                    </td>
+                                  </tr>
+                                </tfoot>
+                              )}
+
+                            </table>
+                          </div>
+
+                          {/* Scroll Hint */}
+                          <div className="flex items-center justify-between px-3 py-2 bg-slate-50 border-t border-slate-200">
+                            <span className="text-[10px] text-slate-400 font-medium">
+                              Showing {contractBills.length} bill records and {pendingMonthsRows.length} pending months
+                            </span>
+                            <span className="flex items-center gap-1 text-[10px] text-indigo-500 font-semibold">
+                              <icon name="arrow-left-right" size="xs" />
+                              Swipe to view all columns
+                            </span>
+                          </div>
+
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })
+            )}
+
+            {/* Pagination Component */}
+            {totalPages > 1 && (
+              <div className="flex justify-between items-center mt-6 bg-white p-4 rounded-xl shadow border border-slate-200">
+                <button
+                  onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                  disabled={currentPage === 1}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed transition font-semibold text-sm cursor-pointer"
+                >
+                  Previous
+                </button>
+                <span className="text-sm font-medium text-slate-600">Page <strong className="text-slate-900">{currentPage}</strong> of {totalPages}</span>
+                <button
+                  onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+                  disabled={currentPage === totalPages}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed transition font-semibold text-sm cursor-pointer"
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </main>
+        )}
       </div>
     </Layout>
   );

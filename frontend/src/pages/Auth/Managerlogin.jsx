@@ -72,7 +72,7 @@ const Managerlogin = () => {
 
   return (
     <Layout title={"Login - Tharu & Sons"}>
-      <div className="flex justify-center items-center min-h-screen bg-gray-100">
+      <div className="flex justify-center items-center min-h-screen bg-blue-100">
         <div className="w-full max-w-md p-6 bg-white rounded-lg shadow-md">
           <h2 className="text-2xl font-bold text-center mb-8">
             Manager Login

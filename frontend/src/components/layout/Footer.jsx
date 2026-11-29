@@ -5,7 +5,7 @@ import { FaInstagram, FaWhatsapp, FaEnvelope } from 'react-icons/fa';
 const Footer = () => {
   return (
     <div>
-  <footer className="bg-black text-gray-200 py-6">
+  <footer className="bg-gray-300 text-blue-800 py-6">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-center space-x-8">
           {/* About Link */}

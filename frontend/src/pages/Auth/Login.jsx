@@ -66,16 +66,16 @@ const Login = () => {
   return (
     <div>
       <Layout title={"Login - Tharu & Sons"}>
-        <div className="flex justify-center items-center h-screen bg-gray-100">
-          <div className="w-full max-w-md p-6 bg-white rounded-lg shadow-md">
-            <h2 className="text-2xl font-bold text-center mb-8">Admin Login</h2>
+        <div className="flex justify-center items-center h-screen bg-blue-100">
+          <div className="w-full max-w-md p-6 bg-blue-500 rounded-lg shadow-md">
+            <h2 className="text-2xl font-bold text-center text-white mb-8">Admin Login</h2>
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div>
                 <input
                   type="email"
                   name="email"
                   id="email"
-                  className="w-full p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full p-2  border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Enter your email"
                   required
                   value={formData.email}
@@ -96,14 +96,14 @@ const Login = () => {
               </div>
               <button
                 type="submit"
-                className="w-full py-2 bg-red-600 text-white font-semibold rounded-md hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full py-2 bg-gray-600 text-white font-semibold rounded-md hover:bg-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 Sign in
               </button>
               <div className="flex justify-between">
-                <Link className="text-blue-500 underline" to={"/forget"}>
+                {/* <Link className="text-red-500 underline" to={"/forget"}>
                   Forgot Password
-                </Link>
+                </Link> */}
                 {/* <p>
                   New user?{" "}
                   <Link className="text-blue-600 j underline" to={"/register"}>
