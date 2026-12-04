@@ -5,6 +5,8 @@ const billsSchema = new mongoose.Schema(
     fileno: {
       type: String,
     },
+    type:{type:String},
+    
     einvoicedate: {
       type: String,
     },

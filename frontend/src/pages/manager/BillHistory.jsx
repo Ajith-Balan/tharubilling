@@ -18,8 +18,12 @@ import {
 import { toast } from "react-toastify";
 import BackButton from "../../components/layout/BackButton";
 import * as XLSX from "xlsx";
+import { useNavigate, useParams } from "react-router-dom";
 
 const BillHistory = () => {
+  const navigate = useNavigate();
+  const {id} = useParams()
+
   const [auth] = useAuth();
   const [contractsMap, setContractsMap] = useState({});
   const [bills, setBills] = useState([]);
@@ -34,7 +38,7 @@ const BillHistory = () => {
   const [sortBy, setSortBy] = useState("date-desc");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [contractTab, setContractTab] = useState("Active");
+  const [contractTab, setContractTab] = useState("All");
   const [editingBill, setEditingBill] = useState(null);
   const [editData, setEditData] = useState({});
 
@@ -84,6 +88,12 @@ const BillHistory = () => {
       loadData();
     }
   }, [auth?.user]);
+
+
+
+
+
+
 
   // ==================== SILENT AUTOMATIC EMAIL TRIGGER ====================
   useEffect(() => {
@@ -866,8 +876,10 @@ const BillHistory = () => {
                     <FaFilter size={12} className="text-slate-400" />
                     <select
                       className="bg-transparent text-xs font-semibold text-slate-600 focus:outline-none cursor-pointer"
+                    
                       value={statusFilter}
                       onChange={(e) => {
+                        // navigate(`/dashboard/manager/billdetails/status=${e.target.value}`);
                         setStatusFilter(e.target.value);
                         setCurrentPage(1);
                       }}
@@ -964,7 +976,7 @@ const BillHistory = () => {
               </div>
 
               <div className="flex gap-2">
-                {["All", "Active", "Closed", "Completed"].map((tab) => (
+                {["All", "Active", "Closed", "Completed","Extended"].map((tab) => (
                   <button
                     key={tab}
                     onClick={() => {

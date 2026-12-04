@@ -14,10 +14,11 @@ import {
   FaFolderOpen,
   FaBell,
   FaFileExcel,
-  FaCalendarAlt
+  FaCalendarAlt,
+  FaUndo,
 } from "react-icons/fa";
 import ExcelJS from "exceljs";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import BackButton from "../../components/layout/BackButton";
 
 // Helper: Parse zero-time local date to prevent timezone shift issues
@@ -60,7 +61,6 @@ const getDateCompletionPercentage = (contract) => {
   return Math.max(0, Math.round((elapsedDays / activeDurationDays) * 100));
 };
 
-
 const getContractMonths = (startDate, endDate) => {
   if (!startDate || !endDate) return "";
 
@@ -74,7 +74,6 @@ const getContractMonths = (startDate, endDate) => {
     (end.getMonth() - start.getMonth())
   );
 };
-
 
 // 2. Billing Metrics (Finds billto, calculates daily rate, and Billable To Date)
 const getContractBillingMetrics = (contract, contractBills = []) => {
@@ -99,19 +98,12 @@ const getContractBillingMetrics = (contract, contractBills = []) => {
   const todayDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const isExpired = effectiveEndDay ? todayDay >= effectiveEndDay : false;
 
-  const totalContractValue =
-    Number(contract.contractvalue || 0); 
-
+  const totalContractValue = Number(contract.contractvalue || 0);
 
   const actualBilledAmount = contractBills.reduce(
     (sum, bill) => sum + (Number(bill.totalamount) || 0),
     0
   );
-  
-const einvoicebill = contractBills.reduce(
-  (sum, bill) => sum + (Number(bill.amountpssd ?? bill.totalamount) || 0),
-  0
-);
 
   // Extract latest bill date prioritizing `billto`
   let lastBillToDate = null;
@@ -154,9 +146,11 @@ const einvoicebill = contractBills.reduce(
     }
   }
 
-  const balanceToBill = Math.max(0, totalContractValue + Number(contract.extendedvalue || 0) - currentBillableValue);
+  const balanceToBill = Math.max(
+    0,
+    totalContractValue + Number(contract.extendedvalue || 0) - currentBillableValue
+  );
 
-  // Billable To Date % = (Billable To Date / Total Contract Value) * 100
   const billableToDatePercentage =
     totalContractValue > 0
       ? Math.round((currentBillableValue / totalContractValue) * 100)
@@ -178,23 +172,93 @@ const Contracts = () => {
   const [contracts, setContracts] = useState([]);
   const [bills, setBills] = useState([]);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  // Search, Filter, & Sort States
-  const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [divisionFilter, setDivisionFilter] = useState("All");
-  const [subFilter, setSubFilter] = useState("All");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  
-  const [sortBy, setSortBy] = useState("all");
+  // Initialize Search, Filter, Sort & Pagination States from URL
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get("q") || "");
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get("status") || "All");
+  const [divisionFilter, setDivisionFilter] = useState(() => searchParams.get("division") || "All");
+  const [subFilter, setSubFilter] = useState(() => searchParams.get("sub") || "All");
+  const [startDate, setStartDate] = useState(() => searchParams.get("from") || "");
+  const [endDate, setEndDate] = useState(() => searchParams.get("to") || "");
+  const [sortBy, setSortBy] = useState(() => searchParams.get("sort") || "all");
+  const [currentPage, setCurrentPage] = useState(() => {
+    const p = Number(searchParams.get("page"));
+    return Number.isInteger(p) && p > 0 ? p : 1;
+  });
+
   const [loading, setLoading] = useState(true);
   const [showNotifications, setShowNotifications] = useState(false);
   const notificationRef = useRef(null);
 
   // Pagination States
-  const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 100;
+
+  // Keep existing URL filters when adding/updating one, and remove it when set to default
+  const updateUrlParams = (updates) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+
+        Object.entries(updates).forEach(([key, value]) => {
+          const isDefault =
+            value === undefined ||
+            value === null ||
+            value === "" ||
+            (key === "status" && value === "All") ||
+            (key === "division" && value === "All") ||
+            (key === "sub" && value === "All") ||
+            (key === "sort" && (value === "all" || value === "")) ||
+            (key === "page" && Number(value) === 1);
+
+          if (isDefault) {
+            next.delete(key);
+          } else {
+            next.set(key, String(value));
+          }
+        });
+
+        return next;
+      },
+      { replace: false }
+    );
+  };
+
+  // Sync states when URL changes (initial load, direct URL, or browser Back/Forward)
+  useEffect(() => {
+    setSearchTerm(searchParams.get("q") || "");
+    setStatusFilter(searchParams.get("status") || "All");
+    setDivisionFilter(searchParams.get("division") || "All");
+    setSubFilter(searchParams.get("sub") || "All");
+    setStartDate(searchParams.get("from") || "");
+    setEndDate(searchParams.get("to") || "");
+    setSortBy(searchParams.get("sort") || "all");
+
+    const p = Number(searchParams.get("page"));
+    setCurrentPage(Number.isInteger(p) && p > 0 ? p : 1);
+  }, [searchParams]);
+
+  const hasActiveFilters =
+    searchTerm.trim() !== "" ||
+    statusFilter !== "All" ||
+    divisionFilter !== "All" ||
+    subFilter !== "All" ||
+    Boolean(startDate) ||
+    Boolean(endDate) ||
+    (sortBy !== "all" && sortBy !== "") ||
+    currentPage > 1;
+
+  const handleResetAllFilters = () => {
+    setSearchTerm("");
+    setStatusFilter("All");
+    setDivisionFilter("All");
+    setSubFilter("All");
+    setStartDate("");
+    setEndDate("");
+    setSortBy("all");
+    setCurrentPage(1);
+    setSearchParams({}, { replace: false });
+  };
 
   const formatDate = (date) => {
     if (!date) return "N/A";
@@ -243,7 +307,6 @@ const Contracts = () => {
             `${import.meta.env.VITE_APP_BACKEND}/api/v1/contracts/search/${searchTerm}`
           );
           setContracts(res.data || []);
-          setCurrentPage(1);
         } catch (err) {
           console.error("Error hitting search endpoint:", err);
         }
@@ -319,15 +382,19 @@ const Contracts = () => {
       return false;
     }
 
-       if (startDate) {
+    if (startDate) {
       const start = new Date(startDate);
       start.setHours(0, 0, 0, 0);
-       return contract.startdate && new Date(contract.startdate) >= start;
+      if (!contract.startdate || new Date(contract.startdate) < start) {
+        return false;
+      }
     }
     if (endDate) {
       const end = new Date(endDate);
       end.setHours(23, 59, 59, 999);
-    return  contract.startdate && new Date(contract.startdate) <= end;
+      if (!contract.startdate || new Date(contract.startdate) > end) {
+        return false;
+      }
     }
 
     const searchLower = searchTerm.toLowerCase();
@@ -352,7 +419,7 @@ const Contracts = () => {
     return 0;
   });
 
-  // Dynamic Dashboard Metrics Aggregate (Calculated on sortedContracts to respond to active filters)
+  // Dynamic Dashboard Metrics Aggregate
   const aggregateMetrics = sortedContracts.reduce(
     (acc, contract) => {
       const contractBills = matchedBills.filter(
@@ -393,992 +460,591 @@ const Contracts = () => {
     Pending: "bg-yellow-100 text-yellow-800 border-yellow-300",
   };
 
+  const exportToExcel = async () => {
+    try {
+      const workbook = new ExcelJS.Workbook();
 
-const exportToExcel = async () => {
-  try {
-    const workbook = new ExcelJS.Workbook();
+      workbook.creator = "THARU & SONS";
+      workbook.lastModifiedBy = "THARU & SONS";
+      workbook.created = new Date();
+      workbook.modified = new Date();
 
-    workbook.creator = "THARU & SONS";
-    workbook.lastModifiedBy = "THARU & SONS";
-    workbook.created = new Date();
-    workbook.modified = new Date();
-
-    // =========================================================
-    // COLORS
-    // =========================================================
-
-    const COLORS = {
-      yellow: "FFC000",
-      darkYellow: "E6B800",
-      orange: "F4B183",
-      lightYellow: "FFF2CC",
-      green: "C6E0B4",
-      lightGreen: "E2F0D9",
-      red: "FF0000",
-      blue: "0000FF",
-      black: "000000",
-      white: "FFFFFF",
-      grey: "D9E1F2",
-    };
-
-    // =========================================================
-    // HELPERS
-    // =========================================================
-
-    const border = {
-      top: { style: "thin", color: { argb: "000000" } },
-      left: { style: "thin", color: { argb: "000000" } },
-      bottom: { style: "thin", color: { argb: "000000" } },
-      right: { style: "thin", color: { argb: "000000" } },
-    };
-
-    const moneyFormat = '#,##0';
-    const percentageFormat = '0.00%';
-
-    const safeNumber = (value) => {
-      const n = Number(value);
-      return Number.isFinite(n) ? n : 0;
-    };
-
-    const formatDate = (value) => {
-      if (!value) return "";
-
-      const d = new Date(value);
-
-      if (Number.isNaN(d.getTime())) return value;
-
-      return d;
-    };
-
-    // Excel sheet names cannot contain these characters
-    const makeSheetName = (name, usedNames) => {
-      let base = String(name || "Contract")
-        .replace(/[:\\/?*\[\]]/g, "-")
-        .replace(/^'+|'+$/g, "")
-        .substring(0, 31);
-
-      if (!base) base = "Contract";
-
-      let result = base;
-      let counter = 1;
-
-      while (usedNames.has(result)) {
-        const suffix = `-${counter++}`;
-        result =
-          base.substring(0, 31 - suffix.length) + suffix;
-      }
-
-      usedNames.add(result);
-
-      return result;
-    };
-
-    // =========================================================
-    // FILTERED CONTRACTS
-    // =========================================================
-
-    const exportContracts = sortedContracts || [];
-
-    const contractFileNos = new Set(
-      exportContracts.map((contract) => contract.fileno)
-    );
-
-    const exportBills = (bills || []).filter((bill) =>
-      contractFileNos.has(bill.fileno)
-    );
-
- // =========================================================
-// CREATE SHEET NAME FROM WORK NAME
-// =========================================================
-
-const usedSheetNames = new Set([
-  "Contracts",
-  "Bills",
-]);
-
-const contractSheetMap = new Map();
-
-exportContracts.forEach((contract) => {
-  const fileNo =
-    contract.fileno || contract._id;
-
-  const workName =
- contract.workname ||
-    fileNo ||
-    "Contract";
-
-  const sheetName = makeSheetName(
-    workName,
-    usedSheetNames
-  );
-
-  contractSheetMap.set(
-    fileNo,
-    sheetName
-  );
-});
-    // =========================================================
-    // 1. CONTRACTS SHEET
-    // =========================================================
-
-    const contractsWS =
-      workbook.addWorksheet("Contracts");
-
-    contractsWS.views = [
-      {
-        state: "frozen",
-        ySplit: 1,
-      },
-    ];
-
-    // Widths
-    contractsWS.columns = [
-      { width: 8 },   // Sl
-      { width: 18 },  // Railway
-      { width: 18 },  // Division
-      { width: 32 },  // Name of Work
-      { width: 38 },  // Train Name
-      { width: 25 },  // Contract No
-      { width: 15 },  // Date
-      { width: 14 },  // Duration
-      { width: 15 },  // Start
-      { width: 15 },  // End
-      { width: 15 },  // Extension
-      { width: 18 },  // Contract value
-      { width: 18 },  // Extended value
-      { width: 14 },  // Work Complete
-      { width: 18 },  // Maximum Penalty
-      { width: 18 },  // Actual Penalty
-      { width: 14 },  // % Penalty
-      { width: 16 },  //  unbilled
-      { width: 16 },  // Actual Billed
-      { width: 16 },  // Billed + unbilled
-      { width: 16 },  // balance to be billed
-   
-      { width: 16 },  // Status
-      { width: 14 },  // Owner
-      { width: 17 },  // Manager name
-      { width: 17 },  // Manager phone
-
-    ];
-
-    // Header
-    const contractHeaders = [
-      "Sl",
-      "Railway",
-      "Division",
-      "Name of Work",
-      "Train Name/Nos.",
-      "Contract No.",
-      "Date",
-      "Duration",
-      "Start",
-      "End",
-      "Extension",
-      "Contract Value",
-      "Extended Value",
-      "Work Complete",
-      "Maximum Penalty",
-      "Actual Penalty",
-      "% Penalty",
-      "Unbilled",
-      "Actual Billed",
-      "Billed + Unbilled",
-      "Balance to be Billed",
-      "Status",
-      "Owner",
-      "Manager Name",
-      "Manager Phone",
-    ];
-
-    const headerRow =
-      contractsWS.addRow(contractHeaders);
-
-    headerRow.height = 25;
-
-    headerRow.eachCell((cell) => {
-      cell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: {
-          argb: COLORS.yellow,
-        },
+      const COLORS = {
+        yellow: "FFC000",
+        green: "C6E0B4",
+        red: "FF0000",
+        blue: "0000FF",
+        grey: "D9E1F2",
       };
 
-      cell.font = {
-        bold: true,
-        color: {
-          argb: COLORS.blue,
-        },
-        size: 10,
+      const border = {
+        top: { style: "thin", color: { argb: "000000" } },
+        left: { style: "thin", color: { argb: "000000" } },
+        bottom: { style: "thin", color: { argb: "000000" } },
+        right: { style: "thin", color: { argb: "000000" } },
       };
 
-      cell.alignment = {
-        horizontal: "center",
-        vertical: "middle",
-        wrapText: false,
+      const moneyFormat = "#,##0";
+
+      const safeNumber = (value) => {
+        const n = Number(value);
+        return Number.isFinite(n) ? n : 0;
       };
 
-      cell.border = border;
-    });
+      const formatDate = (value) => {
+        if (!value) return "";
+        const d = new Date(value);
+        if (Number.isNaN(d.getTime())) return value;
+        return d;
+      };
 
-    // =========================================================
-    // CONTRACT ROWS
-    // =========================================================
+      const makeSheetName = (name, usedNames) => {
+        let base = String(name || "Contract")
+          .replace(/[:\\/?*\[\]]/g, "-")
+          .replace(/^'+|'+$/g, "")
+          .substring(0, 31);
 
-    exportContracts.forEach((contract, index) => {
-      const contractBills = exportBills.filter(
-        (bill) => bill.fileno === contract.fileno
+        if (!base) base = "Contract";
+
+        let result = base;
+        let counter = 1;
+
+        while (usedNames.has(result)) {
+          const suffix = `-${counter++}`;
+          result = base.substring(0, 31 - suffix.length) + suffix;
+        }
+
+        usedNames.add(result);
+        return result;
+      };
+
+      const exportContracts = sortedContracts || [];
+
+      const contractFileNos = new Set(
+        exportContracts.map((contract) => contract.fileno)
       );
 
-      const metrics = getContractBillingMetrics(
-        contract,
-        contractBills
+      const exportBills = (bills || []).filter((bill) =>
+        contractFileNos.has(bill.fileno)
       );
 
-      const railway =
-        contract.railway || "";
+      const usedSheetNames = new Set(["Contracts", "Bills"]);
+      const contractSheetMap = new Map();
 
-      const division =
-        contract.division || "";
-
-      const workName =
-   contract.workname ||
-        "";
-
-      const trainName =
-        contract.trainname ||
-    
-        "";
-
-      const contractValue =
-        safeNumber(contract.contractvalue);
-
-      const extendedValue =
-        safeNumber(contract.extendedvalue);
-
-      const totalValue =
-        contractValue + extendedValue;
-
-    
-
-      const maximumPenalty =
-        totalValue * 0.10;
-
-                            Number(contract.contractvalue || 0);
-                            const billsForContract = matchedBills.filter((b) => b.fileno === contract.fileno);
-                            const penalty = billsForContract.reduce((sum, bill) => sum + Number(bill.penalty || 0), 0);
-                            const currentvalue = billsForContract.reduce((sum, bill) => sum + Number(bill.totalamount || 0), 0);
-                            const maxPenalty = contractValue * 0.1;
-                            const percentage = currentvalue > 0 ? ((penalty / currentvalue) * 100).toFixed(1) : 0;
-                            const isHighPenalty = Number(percentage) > 4;
-
-          const actualPenalty =
-     billsForContract.reduce((sum, bill) => sum + Number(bill.penalty || 0), 0);
-
-      const penaltyPercentage =
-        maximumPenalty > 0
-          ? actualPenalty / contractValue
-          : 0;
-
-      const row = contractsWS.addRow([
-        contract.fileno,
-        railway,
-        division,
-        workName,
-        trainName,
-        contract.contractNumber || "",
-        formatDate(contract.date || ""),
- getContractMonths(contract.startdate, contract.enddate) + " Months",
-         formatDate(contract.startdate),
-        formatDate(contract.enddate),
-        formatDate(contract.extension),
-        totalValue,
-        extendedValue,
-        
-          metrics.billableToDatePercentage
-        ,
-        maximumPenalty,
-        actualPenalty,
-        penaltyPercentage,
-   Math.round(metrics.currentBillableValue-metrics.actualBilledAmount),
-        Math.round(metrics.actualBilledAmount),
-
-     Math.round(metrics.currentBillableValue),
-
-     Math.round(metrics.balanceToBill),
-
-   
-        contract.status || "",
-        contract.owner || "",
-        contract.managername || "",
-        contract.managerphone || "",
-   
-      ]);
-
-      row.height = 22;
-
-      row.eachCell((cell) => {
-        cell.border = border;
-        cell.alignment = {
-          vertical: "middle",
-          wrapText: false,
-        };
+      exportContracts.forEach((contract) => {
+        const fileNo = contract.fileno || contract._id;
+        const workName = contract.workname || fileNo || "Contract";
+        const sheetName = makeSheetName(workName, usedSheetNames);
+        contractSheetMap.set(fileNo, sheetName);
       });
 
-      // Yellow/orange style similar to your existing sheet
-      const status =
-        String(contract.status || "").toLowerCase();
+      const contractsWS = workbook.addWorksheet("Contracts");
 
-      if (status === "completed") {
-        row.eachCell((cell) => {
-          cell.fill = {
-            type: "pattern",
-            pattern: "solid",
-            fgColor: {
-              argb: COLORS.yellow,
-            },
-          };
-        });
+      contractsWS.views = [{ state: "frozen", ySplit: 1 }];
 
-        row.getCell(21).font = {
-          color: {
-            argb: COLORS.red,
-          },
-          bold: true,
-        };
-      }
-
-      // Number formats
-      row.getCell(12).numFmt = moneyFormat;
-      row.getCell(13).numFmt = moneyFormat;
-      row.getCell(15).numFmt = moneyFormat;
-      row.getCell(16).numFmt = moneyFormat;
-
-            row.getCell(18).numFmt = moneyFormat;
-      row.getCell(19).numFmt = moneyFormat;
-      row.getCell(20).numFmt = moneyFormat;
-      row.getCell(21).numFmt = moneyFormat;
-
-
-      // row.getCell(14).numFmt = "0%";
-      row.getCell(17).numFmt = "0.00%";
-
-      // =====================================================
-      // NAME OF WORK -> CONTRACT SHEET
-      // =====================================================
-
-      const sheetName =
-        contractSheetMap.get(contract.fileno);
-
-      if (sheetName) {
-        row.getCell(4).value = {
-          text: workName,
-          hyperlink: `#'${sheetName}'!A1`,
-        };
-
-        row.getCell(4).font = {
-          color: {
-            argb: COLORS.blue,
-          },
-          underline: true,
-          bold: true,
-        };
-      }
-
-   
-    });
-
-
-    // =========================================================
-    // 3. INDIVIDUAL CONTRACT SHEETS
-    // =========================================================
-
-    exportContracts.forEach((contract) => {
-      const fileNo =
-        contract.fileno ||
-        contract._id;
-
-      const sheetName =
-        contractSheetMap.get(fileNo);
-
-      const ws =
-        workbook.addWorksheet(sheetName);
-
-      // -------------------------------------------------------
-      // COLUMN WIDTHS
-      // -------------------------------------------------------
-
-      ws.columns = [
+      contractsWS.columns = [
+        { width: 8 },
+        { width: 18 },
+        { width: 18 },
+        { width: 32 },
+        { width: 38 },
+        { width: 25 },
+        { width: 15 },
+        { width: 14 },
+        { width: 15 },
+        { width: 15 },
+        { width: 15 },
+        { width: 18 },
+        { width: 18 },
         { width: 14 },
         { width: 18 },
         { width: 18 },
-        { width: 18 },
-        { width: 18 },
-        { width: 18 },
-        { width: 18 },
-        { width: 18 },
-        { width: 18 },
-        { width: 18 },
-        { width: 18 },
-        { width: 18 },
-        { width: 18 },
-        { width: 18 },
-        { width: 18 },
-        { width: 18 },
+        { width: 14 },
+        { width: 16 },
+        { width: 16 },
+        { width: 16 },
+        { width: 16 },
+        { width: 16 },
+        { width: 14 },
+        { width: 17 },
+        { width: 17 },
       ];
 
-      // -------------------------------------------------------
-      // TOP NAVIGATION
-      // -------------------------------------------------------
+      const contractHeaders = [
+        "Sl",
+        "Railway",
+        "Division",
+        "Name of Work",
+        "Train Name/Nos.",
+        "Contract No.",
+        "Date",
+        "Duration",
+        "Start",
+        "End",
+        "Extension",
+        "Contract Value",
+        "Extended Value",
+        "Work Complete",
+        "Maximum Penalty",
+        "Actual Penalty",
+        "% Penalty",
+        "Unbilled",
+        "Actual Billed",
+        "Billed + Unbilled",
+        "Balance to be Billed",
+        "Status",
+        "Owner",
+        "Manager Name",
+        "Manager Phone",
+      ];
 
-      ws.getCell("A1").value = {
-        text: `File No. ${fileNo}`,
-        hyperlink: "#'Contracts'!A1",
-      };
+      const headerRow = contractsWS.addRow(contractHeaders);
+      headerRow.height = 25;
 
-      ws.getCell("A1").font = {
-        bold: true,
-        color: {
-          argb: COLORS.blue,
-        },
-        size: 12,
-      };
+      headerRow.eachCell((cell) => {
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: COLORS.yellow },
+        };
+        cell.font = { bold: true, color: { argb: COLORS.blue }, size: 10 };
+        cell.alignment = {
+          horizontal: "center",
+          vertical: "middle",
+          wrapText: false,
+        };
+        cell.border = border;
+      });
 
-      ws.getCell("N1").value = {
-        text: "CONTRACTS",
-        hyperlink: "#'Contracts'!A1",
-      };
-
-      ws.getCell("N1").font = {
-        bold: true,
-        color: {
-          argb: "FFFF00",
-        },
-        underline: true,
-      };
-
-      ws.getCell("N1").fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: {
-          argb: "008000",
-        },
-      };
-
-      // -------------------------------------------------------
-      // COMPANY NAME
-      // -------------------------------------------------------
-
-      ws.mergeCells("E1:J1");
-
-      ws.getCell("E1").value =
-        "THARU & SONS";
-
-      ws.getCell("E1").font = {
-        bold: true,
-        size: 18,
-      };
-
-      ws.getCell("E1").alignment = {
-        horizontal: "center",
-      };
-
-      // -------------------------------------------------------
-      // RAILWAY / DIVISION
-      // -------------------------------------------------------
-
-      ws.mergeCells("E2:J2");
-
-      ws.getCell("E2").value =
-        `${contract.railway || ""}-${contract.division || ""}`;
-
-      ws.getCell("E2").font = {
-        bold: true,
-        color: {
-          argb: COLORS.red,
-        },
-        size: 16,
-      };
-
-      ws.getCell("E2").alignment = {
-        horizontal: "center",
-      };
-
-      // -------------------------------------------------------
-      // NAME OF WORK
-      // -------------------------------------------------------
-
-      ws.getCell("A4").value =
-        "Name of the Work :";
-
-      ws.getCell("A4").font = {
-        bold: true,
-      };
-
-      ws.mergeCells("B4:P4");
-
-      ws.getCell("B4").value =
-        contract.nameofthework ||
-       
-        "";
-
-      ws.getCell("B4").font = {
-        bold: true,
-      };
-
-      // -------------------------------------------------------
-      // CONTRACT DETAILS
-      // -------------------------------------------------------
-
-      ws.getCell("A6").value =
-        "Contract Agreement No:";
-
-      ws.getCell("B6").value =
-       
-        contract.contractNumber ||
-        fileNo;
-
-      ws.getCell("D6").value =
-        "Date";
-
-      ws.getCell("E6").value =
-        formatDate(
-          contract.date ||
-         ""
+      exportContracts.forEach((contract) => {
+        const contractBills = exportBills.filter(
+          (bill) => bill.fileno === contract.fileno
         );
 
-      ws.getCell("A7").value =
-        "LOA No:";
+        const metrics = getContractBillingMetrics(contract, contractBills);
 
-      ws.getCell("B7").value =
-        contract.loa || "";
+        const railway = contract.railway || "";
+        const division = contract.division || "";
+        const workName = contract.workname || "";
+        const trainName = contract.trainname || "";
 
-      ws.getCell("A8").value =
-        "Period:";
+        const contractValue = safeNumber(contract.contractvalue);
+        const extendedValue = safeNumber(contract.extendedvalue);
+        const totalValue = contractValue + extendedValue;
+        const maximumPenalty = totalValue * 0.1;
 
-      ws.getCell("B8").value =
-      getContractMonths(contract.startdate, contract.enddate) + " Months";
-
-      // ws.getCell("C8").value =
-      //   "Months";
-
-      ws.getCell("A9").value =
-        "Date of Commencement:";
-
-      ws.getCell("B9").value =
-        formatDate(contract.startdate);
-
-      ws.getCell("A10").value =
-        "Date of Completion:";
-
-      ws.getCell("B10").value =
-        formatDate(
-          contract.extension ||
-          contract.enddate
+        const billsForContract = matchedBills.filter(
+          (b) => b.fileno === contract.fileno
         );
 
-      ws.getCell("A11").value =
-        "Total Contract Value";
+        const actualPenalty = billsForContract.reduce(
+          (sum, bill) => sum + Number(bill.penalty || 0),
+          0
+        );
 
-      ws.getCell("B11").value =
-        safeNumber(contract.contractvalue) +
-        safeNumber(contract.extendedvalue);
+        const penaltyPercentage =
+          maximumPenalty > 0 ? actualPenalty / contractValue : 0;
 
-      ws.getCell("B11").numFmt =
-        moneyFormat;
+        const row = contractsWS.addRow([
+          contract.fileno,
+          railway,
+          division,
+          workName,
+          trainName,
+          contract.contractNumber || "",
+          formatDate(contract.date || ""),
+          getContractMonths(contract.startdate, contract.enddate) + " Months",
+          formatDate(contract.startdate),
+          formatDate(contract.enddate),
+          formatDate(contract.extension),
+          totalValue,
+          extendedValue,
+          metrics.billableToDatePercentage,
+          maximumPenalty,
+          actualPenalty,
+          penaltyPercentage,
+          Math.round(metrics.currentBillableValue - metrics.actualBilledAmount),
+          Math.round(metrics.actualBilledAmount),
+          Math.round(metrics.currentBillableValue),
+          Math.round(metrics.balanceToBill),
+          contract.status || "",
+          contract.owner || "",
+          contract.managername || "",
+          contract.managerphone || "",
+        ]);
 
-      // -------------------------------------------------------
-      // WORK EXECUTED
-      // -------------------------------------------------------
+        row.height = 22;
 
-      ws.getCell("F8").value =
-        "Work Executed (%)";
+        row.eachCell((cell) => {
+          cell.border = border;
+          cell.alignment = { vertical: "middle", wrapText: false };
+        });
 
-      ws.getCell("G8").value =
-        safeNumber(
+        const status = String(contract.status || "").toLowerCase();
+
+        if (status === "completed") {
+          row.eachCell((cell) => {
+            cell.fill = {
+              type: "pattern",
+              pattern: "solid",
+              fgColor: { argb: COLORS.yellow },
+            };
+          });
+
+          row.getCell(21).font = { color: { argb: COLORS.red }, bold: true };
+        }
+
+        row.getCell(12).numFmt = moneyFormat;
+        row.getCell(13).numFmt = moneyFormat;
+        row.getCell(15).numFmt = moneyFormat;
+        row.getCell(16).numFmt = moneyFormat;
+        row.getCell(18).numFmt = moneyFormat;
+        row.getCell(19).numFmt = moneyFormat;
+        row.getCell(20).numFmt = moneyFormat;
+        row.getCell(21).numFmt = moneyFormat;
+        row.getCell(17).numFmt = "0.00%";
+
+        const sheetName = contractSheetMap.get(contract.fileno);
+
+        if (sheetName) {
+          row.getCell(4).value = {
+            text: workName,
+            hyperlink: `#'${sheetName}'!A1`,
+          };
+          row.getCell(4).font = {
+            color: { argb: COLORS.blue },
+            underline: true,
+            bold: true,
+          };
+        }
+      });
+
+      exportContracts.forEach((contract) => {
+        const fileNo = contract.fileno || contract._id;
+        const sheetName = contractSheetMap.get(fileNo);
+        const ws = workbook.addWorksheet(sheetName);
+
+        ws.columns = Array.from({ length: 16 }, (_, idx) => ({
+          width: idx === 0 ? 14 : 18,
+        }));
+
+        ws.getCell("A1").value = {
+          text: `File No. ${fileNo}`,
+          hyperlink: "#'Contracts'!A1",
+        };
+        ws.getCell("A1").font = {
+          bold: true,
+          color: { argb: COLORS.blue },
+          size: 12,
+        };
+
+        ws.getCell("N1").value = {
+          text: "CONTRACTS",
+          hyperlink: "#'Contracts'!A1",
+        };
+        ws.getCell("N1").font = {
+          bold: true,
+          color: { argb: "FFFF00" },
+          underline: true,
+        };
+        ws.getCell("N1").fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "008000" },
+        };
+
+        ws.mergeCells("E1:J1");
+        ws.getCell("E1").value = "THARU & SONS";
+        ws.getCell("E1").font = { bold: true, size: 18 };
+        ws.getCell("E1").alignment = { horizontal: "center" };
+
+        ws.mergeCells("E2:J2");
+        ws.getCell("E2").value = `${contract.railway || ""}-${contract.division || ""}`;
+        ws.getCell("E2").font = {
+          bold: true,
+          color: { argb: COLORS.red },
+          size: 16,
+        };
+        ws.getCell("E2").alignment = { horizontal: "center" };
+
+        ws.getCell("A4").value = "Name of the Work :";
+        ws.getCell("A4").font = { bold: true };
+        ws.mergeCells("B4:P4");
+        ws.getCell("B4").value = contract.nameofthework || "";
+        ws.getCell("B4").font = { bold: true };
+
+        ws.getCell("A6").value = "Contract Agreement No:";
+        ws.getCell("B6").value = contract.contractNumber || fileNo;
+        ws.getCell("D6").value = "Date";
+        ws.getCell("E6").value = formatDate(contract.date || "");
+        ws.getCell("A7").value = "LOA No:";
+        ws.getCell("B7").value = contract.loa || "";
+        ws.getCell("A8").value = "Period:";
+        ws.getCell("B8").value =
+          getContractMonths(contract.startdate, contract.enddate) + " Months";
+        ws.getCell("A9").value = "Date of Commencement:";
+        ws.getCell("B9").value = formatDate(contract.startdate);
+        ws.getCell("A10").value = "Date of Completion:";
+        ws.getCell("B10").value = formatDate(contract.extension || contract.enddate);
+        ws.getCell("A11").value = "Total Contract Value";
+        ws.getCell("B11").value =
+          safeNumber(contract.contractvalue) + safeNumber(contract.extendedvalue);
+        ws.getCell("B11").numFmt = moneyFormat;
+
+        ws.getCell("F8").value = "Work Executed (%)";
+        ws.getCell("G8").value = safeNumber(
           getContractBillingMetrics(
             contract,
-            exportBills.filter(
-              (bill) =>
-                bill.fileno === fileNo
-            )
+            exportBills.filter((bill) => bill.fileno === fileNo)
           ).billableToDatePercentage
         );
+        ws.getCell("G8").numFmt = "0";
+        ws.getCell("F8").font = { bold: true };
+        ws.getCell("F8").border = border;
+        ws.getCell("G8").border = border;
 
-      ws.getCell("G8").numFmt =
-        "0";
-
-      ws.getCell("F8").font = {
-        bold: true,
-      };
-
-      ws.getCell("F8").border = border;
-      ws.getCell("G8").border = border;
-
-      // -------------------------------------------------------
-      // MONTHLY BILL
-      // -------------------------------------------------------
-
-      ws.getCell("F11").value =
-        "Monthly Bill";
-
-      ws.getCell("G11").value =
-        safeNumber(
-          contract.contractvalue / Math.max(1, getContractMonths(contract.startdate, contract.enddate))
+        ws.getCell("F11").value = "Monthly Bill";
+        ws.getCell("G11").value = safeNumber(
+          contract.contractvalue /
+            Math.max(1, getContractMonths(contract.startdate, contract.enddate))
         );
+        ws.getCell("G11").numFmt = moneyFormat;
+        ws.getCell("F11").font = { bold: true };
+        ws.getCell("F11").border = border;
+        ws.getCell("G11").border = border;
 
-      ws.getCell("G11").numFmt =
-        moneyFormat;
+        ws.getCell("J12").value = "Maximum Applicable Penalty";
+        ws.getCell("K12").value =
+          (safeNumber(contract.contractvalue) + safeNumber(contract.extendedvalue)) * 0.1;
+        ws.getCell("K12").numFmt = moneyFormat;
 
-      ws.getCell("F11").font = {
-        bold: true,
-      };
+        ws.getCell("J13").value = "Penalty Imposed Till Date";
+        ws.getCell("K13").value = safeNumber(contract.penalty);
+        ws.getCell("K13").numFmt = moneyFormat;
 
-      ws.getCell("F11").border = border;
-      ws.getCell("G11").border = border;
-
-      // -------------------------------------------------------
-      // BANK GUARANTEE
-      // -------------------------------------------------------
-
-      // ws.getCell("J6").value =
-      //   "Bank Guarantee";
-
-      // ws.getCell("J6").font = {
-      //   bold: true,
-      // };
-
-      // ws.getCell("J7").value =
-      //   "EMD";
-
-      // ws.getCell("K7").value =
-      //   contract.emd || "";
-
-      // ws.getCell("J8").value =
-      //   "PG";
-
-      // ws.getCell("K8").value =
-      //   contract.pgamount || "";
-
-      // ws.getCell("J9").value =
-      //   "Validity:";
-
-      // ws.getCell("K9").value =
-      //   contract.pgvalidity || "";
-
-      // ws.getCell("J10").value =
-      //   "BG Details:";
-
-      // ws.mergeCells("K10:P10");
-
-      // ws.getCell("K10").value =
-      //   contract.bgdetails || "";
-
-      // -------------------------------------------------------
-      // PENALTY
-      // -------------------------------------------------------
-
-      ws.getCell("J12").value =
-        "Maximum Applicable Penalty";
-
-      ws.getCell("K12").value =
-        (
-          (
-            safeNumber(contract.contractvalue) +
-            safeNumber(contract.extendedvalue)
-          ) * 0.10
-        );
-
-      ws.getCell("K12").numFmt =
-        moneyFormat;
-
-      ws.getCell("J13").value =
-        "Penalty Imposed Till Date";
-
-      ws.getCell("K13").value =
-        safeNumber(contract.penalty);
-
-      ws.getCell("K13").numFmt =
-        moneyFormat;
-
-      ws.getCell("L13").value =
-        (
-          (
-            safeNumber(contract.contractvalue) +
-            safeNumber(contract.extendedvalue)
-          ) > 0
+        ws.getCell("L13").value =
+          safeNumber(contract.contractvalue) + safeNumber(contract.extendedvalue) > 0
             ? safeNumber(contract.penalty) /
-              (
-                (
-                  safeNumber(contract.contractvalue) +
-                  safeNumber(contract.extendedvalue)
-                ) * 0.10
-              )
-            : 0
-        );
+              ((safeNumber(contract.contractvalue) +
+                safeNumber(contract.extendedvalue)) *
+                0.1)
+            : 0;
+        ws.getCell("L13").numFmt = "0.00%";
 
-      ws.getCell("L13").numFmt =
-        "0.00%";
-
-      // Green penalty area
-      ["J12", "K12", "J13", "K13", "L13"]
-        .forEach((address) => {
+        ["J12", "K12", "J13", "K13", "L13"].forEach((address) => {
           ws.getCell(address).fill = {
             type: "pattern",
             pattern: "solid",
-            fgColor: {
-              argb: COLORS.green,
-            },
+            fgColor: { argb: COLORS.green },
           };
-
-          ws.getCell(address).border =
-            border;
+          ws.getCell(address).border = border;
         });
-// -------------------------------------------------------
-// DYNAMIC BILL TABLE GENERATION WITH ENTIRE ROW RED HIGHLIGHTING
-// -------------------------------------------------------
 
-const contractBills = exportBills.filter(
-  (bill) => bill.fileno === fileNo
-);
+        const contractBills = exportBills.filter((bill) => bill.fileno === fileNo);
 
-// 1. Core columns that must ALWAYS be shown (including Balance)
-const fixedColumnKeys = [
-  "einvoicedate",
-  "billno",
-  "billfrom",
-  "billto",
-  "netamount",
-  "gst",
-  "totalamount",
-  "cheque",
-  "billpassdt",
-  "amountpssd",
-  "tds",
-  "gsttds",
-  "balance",
-];
+        const fixedColumnKeys = [
+          "einvoicedate",
+          "billno",
+          "billfrom",
+          "billto",
+          "netamount",
+          "gst",
+          "totalamount",
+          "cheque",
+          "billpassdt",
+          "amountpssd",
+          "tds",
+          "gsttds",
+          "balance",
+        ];
 
-const ALL_COLUMNS = [
-  { key: "einvoicedate", label: "Date", type: "date" },
-  { key: "billno", label: "Bill No.", type: "string" },
-  { key: "billfrom", label: "From", type: "date" },
-  { key: "billto", label: "To", type: "date" },
-  { key: "netamount", label: "Amount", type: "number" },
-  { key: "gst", label: "GST", type: "number" },
-  { key: "totalamount", label: "Total", type: "number" },
-  { key: "cheque", label: "Cheque", type: "string" },
-  { key: "billpassdt", label: "Date", type: "date" },
-  { key: "amountpssd", label: "Amount Passed", type: "number" },
-  { key: "tds", label: "TDS", type: "number" },
-  { key: "gsttds", label: "GST-TDS", type: "number" },
-  { key: "penalty", label: "Penalty", type: "number" },
-  { key: "overpay", label: "Overpay", type: "number" },
-  { key: "electricity", label: "Electricity", type: "number" },
-  { key: "cess", label: "Cess", type: "number" },
-  { key: "building_cess", label: "Building Cess", type: "number" },
-  { key: "labour_cess", label: "Labour Cess", type: "number" },
-  { key: "sd", label: "SD", type: "number" },
-  { key: "deposit", label: "Deposit", type: "number" },
-  { key: "postage", label: "Postal", type: "number" },
-  { key: "postal_charge", label: "Postal Charge", type: "number" },
-  { key: "cc", label: "CC", type: "number" },
-  { key: "security", label: "Security", type: "number" },
-  { key: "postage_bill_copy", label: "Postage Bill Copy", type: "number" },
-  { key: "welfare_cess", label: "Welfare Cess", type: "number" },
-  { key: "conservency", label: "Conservancy", type: "number" },
-  { key: "pg", label: "PG", type: "number" },
-  { key: "pg_interest", label: "PG Interest", type: "number" },
-  { key: "esi", label: "ESI", type: "number" },
-  { key: "pf", label: "PF", type: "number" },
-  { key: "esi_pfpenalty", label: "ESI/PF Penalty", type: "number" },
-  { key: "Linen_Loss", label: "Linen Loss", type: "number" },
-  { key: "berth_charge", label: "Berth Charge", type: "number" },
-  { key: "other_deductions", label: "Other Deductions", type: "number" },
-  { key: "Debit_recovery", label: "Debit Recovery", type: "number" },
-  { key: "Water_cess_charge", label: "Water Cess Charge", type: "number" },
-  { key: "low_scoring", label: "Low Scoring", type: "number" },
-  { key: "Material_cost_r", label: "Material Cost R", type: "number" },
-  { key: "BG_late_fee", label: "BG Late Fee", type: "number" },
-  { key: "ESI_PF_R", label: "ESI PF R", type: "number" },
-  { key: "short_payment", label: "Short Payment", type: "number" },
-  { key: "balance", label: "Balance", type: "number" },
-];
+        const ALL_COLUMNS = [
+          { key: "einvoicedate", label: "Date", type: "date" },
+          { key: "billno", label: "Bill No.", type: "string" },
+          { key: "billfrom", label: "From", type: "date" },
+          { key: "billto", label: "To", type: "date" },
+          { key: "netamount", label: "Amount", type: "number" },
+          { key: "gst", label: "GST", type: "number" },
+          { key: "totalamount", label: "Total", type: "number" },
+          { key: "cheque", label: "Cheque", type: "string" },
+          { key: "billpassdt", label: "Date", type: "date" },
+          { key: "amountpssd", label: "Amount Passed", type: "number" },
+          { key: "tds", label: "TDS", type: "number" },
+          { key: "gsttds", label: "GST-TDS", type: "number" },
+          { key: "penalty", label: "Penalty", type: "number" },
+          { key: "overpay", label: "Overpay", type: "number" },
+          { key: "electricity", label: "Electricity", type: "number" },
+          { key: "cess", label: "Cess", type: "number" },
+          { key: "building_cess", label: "Building Cess", type: "number" },
+          { key: "labour_cess", label: "Labour Cess", type: "number" },
+          { key: "sd", label: "SD", type: "number" },
+          { key: "deposit", label: "Deposit", type: "number" },
+          { key: "postage", label: "Postal", type: "number" },
+          { key: "postal_charge", label: "Postal Charge", type: "number" },
+          { key: "cc", label: "CC", type: "number" },
+          { key: "security", label: "Security", type: "number" },
+          { key: "postage_bill_copy", label: "Postage Bill Copy", type: "number" },
+          { key: "welfare_cess", label: "Welfare Cess", type: "number" },
+          { key: "conservency", label: "Conservancy", type: "number" },
+          { key: "pg", label: "PG", type: "number" },
+          { key: "pg_interest", label: "PG Interest", type: "number" },
+          { key: "esi", label: "ESI", type: "number" },
+          { key: "pf", label: "PF", type: "number" },
+          { key: "esi_pfpenalty", label: "ESI/PF Penalty", type: "number" },
+          { key: "Linen_Loss", label: "Linen Loss", type: "number" },
+          { key: "berth_charge", label: "Berth Charge", type: "number" },
+          { key: "other_deductions", label: "Other Deductions", type: "number" },
+          { key: "Debit_recovery", label: "Debit Recovery", type: "number" },
+          { key: "Water_cess_charge", label: "Water Cess Charge", type: "number" },
+          { key: "low_scoring", label: "Low Scoring", type: "number" },
+          { key: "Material_cost_r", label: "Material Cost R", type: "number" },
+          { key: "BG_late_fee", label: "BG Late Fee", type: "number" },
+          { key: "ESI_PF_R", label: "ESI PF R", type: "number" },
+          { key: "short_payment", label: "Short Payment", type: "number" },
+          { key: "balance", label: "Balance", type: "number" },
+        ];
 
-// 2. Filter active columns
-const activeColumns = ALL_COLUMNS.filter((col) => {
-  if (fixedColumnKeys.includes(col.key)) {
-    return true;
-  }
-
-  return contractBills.some((bill) => {
-    const val = bill[col.key];
-    if (col.type === "number") return safeNumber(val) !== 0;
-    return val !== undefined && val !== null && String(val).trim() !== "";
-  });
-});
-
-// 3. Render Headers
-const billStartRow = 16;
-const billHeaderRow = ws.getRow(billStartRow);
-
-activeColumns.forEach((col, index) => {
-  const cell = billHeaderRow.getCell(index + 1);
-  cell.value = col.label;
-  cell.font = { bold: true };
-  cell.alignment = { horizontal: "center", vertical: "middle" };
-  cell.border = border;
-  cell.fill = {
-    type: "pattern",
-    pattern: "solid",
-    fgColor: { argb: COLORS.grey },
-  };
-});
-
-// 4. Populate Data Rows
-contractBills.forEach((bill, billIdx) => {
-  const row = ws.getRow(billStartRow + 1 + billIdx);
-
-  // Check if Amount Passed is empty, null, or zero for this specific bill
-  const passedAmount = safeNumber(bill.amountpssd);
-  const isUnpassed = !bill.amountpssd || passedAmount === 0;
-
-  activeColumns.forEach((col, colIdx) => {
-    const cell = row.getCell(colIdx + 1);
-    const rawVal = bill[col.key];
-
-    if (col.key === "balance") {
-      const total = safeNumber(bill.totalamount);
-      const totalDeductions = [
-        "tds", "gsttds", "penalty", "overpay", "electricity", "cess", 
-        "building_cess", "labour_cess", "sd", "deposit", "postage", 
-        "postal_charge", "cc", "security", "postage_bill_copy", 
-        "welfare_cess", "conservency", "pg", "pg_interest", "esi", 
-        "pf", "esi_pfpenalty", "Linen_Loss", "berth_charge", 
-        "other_deductions", "Debit_recovery", "Water_cess_charge", 
-        "low_scoring", "Material_cost_r", "BG_late_fee", "ESI_PF_R", "short_payment"
-      ].reduce((sum, key) => sum + safeNumber(bill[key]), 0);
-
-      cell.value = total - passedAmount - totalDeductions;
-      cell.alignment = { horizontal: "right", vertical: "middle" };
-      cell.numFmt = moneyFormat;
-    } 
-    else if (col.key === "amountpssd") {
-      cell.value = passedAmount;
-      cell.alignment = { horizontal: "right", vertical: "middle" };
-      cell.numFmt = moneyFormat;
-    } 
-    else if (col.type === "date") {
-      cell.value = formatDate(rawVal || "");
-      cell.alignment = { horizontal: "center", vertical: "middle" };
-    } 
-    else if (col.type === "number") {
-      cell.value = safeNumber(rawVal);
-      cell.alignment = { horizontal: "right", vertical: "middle" };
-      cell.numFmt = moneyFormat;
-    } 
-    else {
-      cell.value = rawVal || (col.key === "cheque" ? "TFR" : "");
-      cell.alignment = { horizontal: "center", vertical: "middle" };
-    }
-
-    // Apply red font color to the entire row if the bill has no amount passed
-    if (isUnpassed) {
-      cell.font = {
-        color: { argb: "FFFF0000" }, // Red text color
-      };
-    }
-
-    cell.border = border;
-  });
-
-  row.height = 20;
-});
-    
-      // -------------------------------------------------------
-      // GENERAL FORMATTING
-      // -------------------------------------------------------
-
-      ws.eachRow((row) => {
-        row.eachCell((cell) => {
-          if (!cell.border) {
-            cell.border = border;
+        const activeColumns = ALL_COLUMNS.filter((col) => {
+          if (fixedColumnKeys.includes(col.key)) {
+            return true;
           }
+          return contractBills.some((bill) => {
+            const val = bill[col.key];
+            if (col.type === "number") return safeNumber(val) !== 0;
+            return val !== undefined && val !== null && String(val).trim() !== "";
+          });
+        });
 
-          cell.alignment = {
-            ...cell.alignment,
-            vertical: "middle",
+        const billStartRow = 16;
+        const billHeaderRow = ws.getRow(billStartRow);
+
+        activeColumns.forEach((col, index) => {
+          const cell = billHeaderRow.getCell(index + 1);
+          cell.value = col.label;
+          cell.font = { bold: true };
+          cell.alignment = { horizontal: "center", vertical: "middle" };
+          cell.border = border;
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: COLORS.grey },
           };
         });
+
+        contractBills.forEach((bill, billIdx) => {
+          const row = ws.getRow(billStartRow + 1 + billIdx);
+          const passedAmount = safeNumber(bill.amountpssd);
+          const isUnpassed = !bill.amountpssd || passedAmount === 0;
+
+          activeColumns.forEach((col, colIdx) => {
+            const cell = row.getCell(colIdx + 1);
+            const rawVal = bill[col.key];
+
+            if (col.key === "balance") {
+              const total = safeNumber(bill.totalamount);
+              const totalDeductions = [
+                "tds",
+                "gsttds",
+                "penalty",
+                "overpay",
+                "electricity",
+                "cess",
+                "building_cess",
+                "labour_cess",
+                "sd",
+                "deposit",
+                "postage",
+                "postal_charge",
+                "cc",
+                "security",
+                "postage_bill_copy",
+                "welfare_cess",
+                "conservency",
+                "pg",
+                "pg_interest",
+                "esi",
+                "pf",
+                "esi_pfpenalty",
+                "Linen_Loss",
+                "berth_charge",
+                "other_deductions",
+                "Debit_recovery",
+                "Water_cess_charge",
+                "low_scoring",
+                "Material_cost_r",
+                "BG_late_fee",
+                "ESI_PF_R",
+                "short_payment",
+              ].reduce((sum, key) => sum + safeNumber(bill[key]), 0);
+
+              cell.value = total - passedAmount - totalDeductions;
+              cell.alignment = { horizontal: "right", vertical: "middle" };
+              cell.numFmt = moneyFormat;
+            } else if (col.key === "amountpssd") {
+              cell.value = passedAmount;
+              cell.alignment = { horizontal: "right", vertical: "middle" };
+              cell.numFmt = moneyFormat;
+            } else if (col.type === "date") {
+              cell.value = formatDate(rawVal || "");
+              cell.alignment = { horizontal: "center", vertical: "middle" };
+            } else if (col.type === "number") {
+              cell.value = safeNumber(rawVal);
+              cell.alignment = { horizontal: "right", vertical: "middle" };
+              cell.numFmt = moneyFormat;
+            } else {
+              cell.value = rawVal || (col.key === "cheque" ? "TFR" : "");
+              cell.alignment = { horizontal: "center", vertical: "middle" };
+            }
+
+            if (isUnpassed) {
+              cell.font = { color: { argb: "FFFF0000" } };
+            }
+
+            cell.border = border;
+          });
+
+          row.height = 20;
+        });
+
+        ws.eachRow((row) => {
+          row.eachCell((cell) => {
+            if (!cell.border) {
+              cell.border = border;
+            }
+            cell.alignment = { ...cell.alignment, vertical: "middle" };
+          });
+        });
+
+        ws.views = [{ state: "frozen", ySplit: billStartRow }];
+        ws.pageSetup = {
+          orientation: "landscape",
+          fitToPage: true,
+          fitToWidth: 1,
+          fitToHeight: 0,
+        };
       });
 
-      ws.views = [
-        {
-          state: "frozen",
-          ySplit: billStartRow,
-        },
-      ];
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Tharu_Sons_Contracts_Bills_${
+        new Date().toISOString().split("T")[0]
+      }.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
 
-      ws.pageSetup = {
-        orientation: "landscape",
-        fitToPage: true,
-        fitToWidth: 1,
-        fitToHeight: 0,
-      };
-    });
-
-    // =========================================================
-    // DOWNLOAD
-    // =========================================================
-
-    const buffer =
-      await workbook.xlsx.writeBuffer();
-
-    const blob = new Blob(
-      [buffer],
-      {
-        type:
-          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      }
-    );
-
-    const url =
-      window.URL.createObjectURL(blob);
-
-    const link =
-      document.createElement("a");
-
-    link.href = url;
-
-    link.download =
-      `Tharu_Sons_Contracts_Bills_${new Date()
-        .toISOString()
-        .split("T")[0]}.xlsx`;
-
-    document.body.appendChild(link);
-
-    link.click();
-
-    document.body.removeChild(link);
-
-    window.URL.revokeObjectURL(url);
-
-    toast.success(
-      "Excel exported successfully"
-    );
-
-  } catch (error) {
-    console.error(
-      "Excel export error:",
-      error
-    );
-
-    toast.error(
-      "Failed to export Excel"
-    );
-  }
-};
+      toast.success("Excel exported successfully");
+    } catch (error) {
+      console.error("Excel export error:", error);
+      toast.error("Failed to export Excel");
+    }
+  };
 
   if (loading) {
     return (
@@ -1407,150 +1073,192 @@ contractBills.forEach((bill, billIdx) => {
               Contract Details
             </h1>
 
-            <button
-              onClick={exportToExcel}
-              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-semibold shadow transition duration-200 text-sm"
-            >
-              <FaFileExcel className="text-lg" />
-              <span>Export Excel ({sortedContracts.length})</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetAllFilters}
+                  className="flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3.5 py-2.5 rounded-xl font-semibold transition duration-200 text-sm cursor-pointer"
+                >
+                  <FaUndo className="text-xs" />
+                  <span>Reset All</span>
+                </button>
+              )}
+
+              <button
+                onClick={exportToExcel}
+                className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-semibold shadow transition duration-200 text-sm cursor-pointer"
+              >
+                <FaFileExcel className="text-lg" />
+                <span>Export Excel ({sortedContracts.length})</span>
+              </button>
+            </div>
           </div>
 
           {/* Cards (Reflect Filtered/Sorted Data) */}
-        <div className="space-y-4 text-slate-800">
-  {/* Status Filter Buttons (Clickable Actions) */}
-  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-    {/* Total Contracts Filter */}
-    <button
-      onClick={() => setStatusFilter("All")}
-      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
-    >
-      <div className="flex items-center gap-2 min-w-0">
-        <FaFolderOpen className="text-blue-500 text-sm sm:text-base shrink-0" />
-        <span className="text-xs font-semibold text-blue-500 truncate">All Contracts</span>
-      </div>
-      <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
-        {sortedContracts.length}
-      </span>
-    </button>
+          <div className="space-y-4 text-slate-800">
+            {/* Status Filter Buttons (Clickable Actions) */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+              <button
+                onClick={() => {
+                  setStatusFilter("All");
+                  setCurrentPage(1);
+                  updateUrlParams({ status: "All", page: 1 });
+                }}
+                className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <FaFolderOpen className="text-blue-500 text-sm sm:text-base shrink-0" />
+                  <span className="text-xs font-semibold text-blue-500 truncate">
+                    All Contracts
+                  </span>
+                </div>
+                <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
+                  {sortedContracts.length}
+                </span>
+              </button>
 
-    {/* Active Filter */}
-    <button
-      onClick={() => setStatusFilter("Active")}
-      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
-    >
-      <div className="flex items-center gap-2 min-w-0">
-        <FaCheckCircle className="text-blue-500 text-sm sm:text-base shrink-0" />
-        <span className="text-xs font-semibold text-blue-900 truncate">Active Contracts</span>
-      </div>
-      <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
-        {sortedContracts.filter((c) => c.status === "Active").length}
-      </span>
-    </button>
+              <button
+                onClick={() => {
+                  setStatusFilter("Active");
+                  setCurrentPage(1);
+                  updateUrlParams({ status: "Active", page: 1 });
+                }}
+                className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <FaCheckCircle className="text-blue-500 text-sm sm:text-base shrink-0" />
+                  <span className="text-xs font-semibold text-blue-900 truncate">
+                    Active Contracts
+                  </span>
+                </div>
+                <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
+                  {sortedContracts.filter((c) => c.status === "Active").length}
+                </span>
+              </button>
 
-    {/* Extended Filter */}
-    <button
-      onClick={() => setStatusFilter("Extended")}
-      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
-    >
-      <div className="flex items-center gap-2 min-w-0">
-        <FaClipboardCheck className="text-blue-500 text-sm sm:text-base shrink-0" />
-        <span className="text-xs font-semibold text-blue-900 truncate">Extended</span>
-      </div>
-      <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
-        {sortedContracts.filter((c) => c.status === "extended").length}
-      </span>
-    </button>
+              <button
+                onClick={() => {
+                  setStatusFilter("extended");
+                  setCurrentPage(1);
+                  updateUrlParams({ status: "extended", page: 1 });
+                }}
+                className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <FaClipboardCheck className="text-blue-500 text-sm sm:text-base shrink-0" />
+                  <span className="text-xs font-semibold text-blue-900 truncate">
+                    Extended
+                  </span>
+                </div>
+                <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
+                  {
+                    sortedContracts.filter(
+                      (c) => c.status?.toLowerCase() === "extended"
+                    ).length
+                  }
+                </span>
+              </button>
 
-    {/* Completed Filter */}
-    <button
-      onClick={() => setStatusFilter("Completed")}
-      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-cyan-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
-    >
-      <div className="flex items-center gap-2 min-w-0">
-        <FaClipboardCheck className="text-blue-600 text-sm sm:text-base shrink-0" />
-        <span className="text-xs font-semibold text-blue-900 truncate">Completed</span>
-      </div>
-      <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
-        {sortedContracts.filter((c) => c.status === "Completed").length}
-      </span>
-    </button>
+              <button
+                onClick={() => {
+                  setStatusFilter("Completed");
+                  setCurrentPage(1);
+                  updateUrlParams({ status: "Completed", page: 1 });
+                }}
+                className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-cyan-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <FaClipboardCheck className="text-blue-600 text-sm sm:text-base shrink-0" />
+                  <span className="text-xs font-semibold text-blue-900 truncate">
+                    Completed
+                  </span>
+                </div>
+                <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
+                  {
+                    sortedContracts.filter((c) => c.status === "Completed")
+                      .length
+                  }
+                </span>
+              </button>
 
-    {/* Closed Filter */}
-    <button
-      onClick={() => setStatusFilter("Closed")}
-      className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95 col-span-2 sm:col-span-1"
-    >
-      <div className="flex items-center gap-2 min-w-0">
-        <FaTimesCircle className="text-blue-500 text-sm sm:text-base shrink-0" />
-        <span className="text-xs font-semibold text-blue-900 truncate">Closed</span>
-      </div>
-      <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
-        {sortedContracts.filter((c) => c.status === "Closed").length}
-      </span>
-    </button>
-  </div>
+              <button
+                onClick={() => {
+                  setStatusFilter("Closed");
+                  setCurrentPage(1);
+                  updateUrlParams({ status: "Closed", page: 1 });
+                }}
+                className="flex items-center justify-between p-2.5 sm:p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 transition text-left cursor-pointer active:scale-95 col-span-2 sm:col-span-1"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <FaTimesCircle className="text-blue-500 text-sm sm:text-base shrink-0" />
+                  <span className="text-xs font-semibold text-blue-900 truncate">
+                    Closed
+                  </span>
+                </div>
+                <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
+                  {sortedContracts.filter((c) => c.status === "Closed").length}
+                </span>
+              </button>
+            </div>
 
-  {/* Financial Metrics Viewable Content */}
-  <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 sm:gap-3">
-    {/* Total Billed */}
-    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
-      <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide">
-        Total Billed
-      </p>
-      <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
-        ₹{Math.round(aggregateMetrics.totalBilled).toLocaleString("en-IN")}
-      </h2>
-      <p className="text-[10px] text-slate-400 mt-1">Actual Billed</p>
-    </div>
+            {/* Financial Metrics Viewable Content */}
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 sm:gap-3">
+              <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
+                <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide">
+                  Total Billed
+                </p>
+                <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
+                  ₹{Math.round(aggregateMetrics.totalBilled).toLocaleString("en-IN")}
+                </h2>
+                <p className="text-[10px] text-slate-400 mt-1">Actual Billed</p>
+              </div>
 
-       {/* Unbilled Amount */}
-    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
-      <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide">
-        Unbilled Amount
-      </p>
-      <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
-        ₹{Math.round(aggregateMetrics.totalBillableToDate - aggregateMetrics.totalBilled).toLocaleString("en-IN")}
-      </h2>
-      <p className="text-[10px] text-slate-400 mt-1">Till Now</p>
-    </div>
+              <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
+                <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide">
+                  Unbilled Amount
+                </p>
+                <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
+                  ₹
+                  {Math.round(
+                    aggregateMetrics.totalBillableToDate -
+                      aggregateMetrics.totalBilled
+                  ).toLocaleString("en-IN")}
+                </h2>
+                <p className="text-[10px] text-slate-400 mt-1">Till Now</p>
+              </div>
 
-     {/* Unbilled Amount */}
-    {/* <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 border-l-4 border-l-teal-500 shadow-sm">
-      <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide">
-        Unbilled Amount
-      </p>
-      <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
-        ₹{Math.round(aggregateMetrics.totalBillableToDate - aggregateMetrics.totalBilled).toLocaleString("en-IN")}
-      </h2>
-      <p className="text-[10px] text-slate-400 mt-1">Till Now</p>
-    </div> */}
-    
-    {/* Billable To-Date */}
-    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
-      <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide">
-        Current Total Billed
-      </p>
-      <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
-        ₹{Math.round(aggregateMetrics.totalBillableToDate).toLocaleString("en-IN")}
-      </h2>
-      <p className="text-[10px] text-slate-400 mt-1">Billed + Unbilled</p>
-    </div>
+              <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
+                <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide">
+                  Current Total Billed
+                </p>
+                <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
+                  ₹
+                  {Math.round(aggregateMetrics.totalBillableToDate).toLocaleString(
+                    "en-IN"
+                  )}
+                </h2>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Billed + Unbilled
+                </p>
+              </div>
 
-    {/* Balance To Be Billed */}
-    <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
-      <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide truncate">
-        Balance To Bill
-      </p>
-      <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
-        ₹{Math.round(aggregateMetrics.totalBalanceToBill).toLocaleString("en-IN")}
-      </h2>
-      <p className="text-[10px] text-slate-400 mt-1">Remaining Value</p>
-    </div>
-
- 
-  </div>
-</div>
+              <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
+                <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide truncate">
+                  Balance To Bill
+                </p>
+                <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
+                  ₹
+                  {Math.round(aggregateMetrics.totalBalanceToBill).toLocaleString(
+                    "en-IN"
+                  )}
+                </h2>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Remaining Value
+                </p>
+              </div>
+            </div>
+          </div>
 
           {/* Notifications */}
           <div className="flex justify-end mb-4">
@@ -1621,7 +1329,12 @@ contractBills.forEach((bill, billIdx) => {
               <input
                 type="text"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  const nextQ = e.target.value;
+                  setSearchTerm(nextQ);
+                  setCurrentPage(1);
+                  updateUrlParams({ q: nextQ, page: 1 });
+                }}
                 placeholder="Search contracts..."
                 className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-xl bg-white shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm"
               />
@@ -1632,8 +1345,10 @@ contractBills.forEach((bill, billIdx) => {
               <select
                 value={divisionFilter}
                 onChange={(e) => {
-                  setDivisionFilter(e.target.value);
+                  const nextDivision = e.target.value;
+                  setDivisionFilter(nextDivision);
                   setCurrentPage(1);
+                  updateUrlParams({ division: nextDivision, page: 1 });
                 }}
                 className="bg-transparent font-medium text-slate-700 outline-none cursor-pointer text-sm w-full"
               >
@@ -1651,8 +1366,10 @@ contractBills.forEach((bill, billIdx) => {
               <select
                 value={statusFilter}
                 onChange={(e) => {
-                  setStatusFilter(e.target.value);
+                  const nextStatus = e.target.value;
+                  setStatusFilter(nextStatus);
                   setCurrentPage(1);
+                  updateUrlParams({ status: nextStatus, page: 1 });
                 }}
                 className="bg-transparent font-medium text-slate-700 outline-none cursor-pointer text-sm w-full"
               >
@@ -1669,12 +1386,14 @@ contractBills.forEach((bill, billIdx) => {
               <select
                 value={sortBy}
                 onChange={(e) => {
-                  setSortBy(e.target.value);
+                  const nextSort = e.target.value;
+                  setSortBy(nextSort);
                   setCurrentPage(1);
+                  updateUrlParams({ sort: nextSort, page: 1 });
                 }}
                 className="bg-transparent font-medium text-slate-700 outline-none cursor-pointer text-sm w-full"
-              > 
-                <option value="">Select</option>
+              >
+                <option value="all">Select</option>
                 <option value="date-desc">Newest Contract First</option>
                 <option value="date-asc">Oldest Contract First</option>
                 <option value="value-desc">Value: High to Low</option>
@@ -1683,71 +1402,77 @@ contractBills.forEach((bill, billIdx) => {
             </div>
           </div>
 
-         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-4">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-4">
+            {/* DATE RANGE FILTERS */}
+            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600">
+              <div className="flex items-center space-x-2">
+                <FaCalendarAlt className="text-slate-400" />
+                <span>From Date:</span>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    const nextFrom = e.target.value;
+                    setStartDate(nextFrom);
+                    setCurrentPage(1);
+                    updateUrlParams({ from: nextFrom, page: 1 });
+                  }}
+                  className="border border-slate-200 rounded-md p-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-700 font-mono"
+                />
+              </div>
+              <div className="flex items-center space-x-2">
+                <span>To Date:</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => {
+                    const nextTo = e.target.value;
+                    setEndDate(nextTo);
+                    setCurrentPage(1);
+                    updateUrlParams({ to: nextTo, page: 1 });
+                  }}
+                  className="border border-slate-200 rounded-md p-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-700 font-mono"
+                />
+              </div>
+              {(startDate || endDate) && (
+                <button
+                  onClick={() => {
+                    setStartDate("");
+                    setEndDate("");
+                    setCurrentPage(1);
+                    updateUrlParams({ from: "", to: "", page: 1 });
+                  }}
+                  className="text-red-500 hover:text-red-700 underline font-semibold cursor-pointer ml-auto"
+                >
+                  Clear Range
+                </button>
+              )}
+            </div>
 
-
-                 {/* DATE RANGE FILTERS */}
-                              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600">
-                                <div className="flex items-center space-x-2">
-                                  <FaCalendarAlt className="text-slate-400" />
-                                  <span>From  Date:</span>
-                                  <input 
-                                    type="date" 
-                                    value={startDate} 
-                                    onChange={(e) => {
-                                      setStartDate(e.target.value);
-                                      setCurrentPage(1);
-                                    }}
-                                    className="border border-slate-200 rounded-md p-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-700 font-mono"
-                                  />
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                  <span>To Date:</span>
-                                  <input 
-                                    type="date" 
-                                    value={endDate} 
-                                    onChange={(e) => {
-                                      setEndDate(e.target.value);
-                                      setCurrentPage(1);
-                                    }}
-                                    className="border border-slate-200 rounded-md p-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-700 font-mono"
-                                  />
-                                </div>
-                                {(startDate || endDate) && (
-                                  <button 
-                                    onClick={() => { setStartDate(""); setEndDate(""); setCurrentPage(1); }}
-                                    className="text-red-500 hover:text-red-700 underline font-semibold cursor-pointer ml-auto"
-                                  >
-                                    Clear Range
-                                  </button>
-                                )}
-                              </div>
-        
-
-                        <div className=" flex items-center  p-1 rounded-xl shadow-sm gap-1">
-                    {[
-                    { label: "All", value: "All" },
-                    { label: "Sub Only", value: "sub" },
+            <div className="flex items-center p-1 rounded-xl shadow-sm gap-1">
+              {[
+                { label: "All", value: "All" },
+                { label: "Sub Only", value: "sub" },
                 { label: "Remove Sub", value: "removeSub" },
-             ].map((item) => (
-      <button
-        key={item.value}
-        onClick={() => {
-          setSubFilter(item.value);
-          setCurrentPage(1);
-        }}
-        className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
-          subFilter === item.value
-            ? "bg-slate-800 text-white shadow"
-            : "text-slate-600 bg-white hover:bg-slate-100"
-        }`}
-      >
-        {item.label}
-      </button>
-    ))}
-  </div>
-
-  </div>
+              ].map((item) => (
+                <button
+                  key={item.value}
+                  onClick={() => {
+                    setSubFilter(item.value);
+                    setCurrentPage(1);
+                    updateUrlParams({ sub: item.value, page: 1 });
+                  }}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
+                    subFilter === item.value
+                      ? "bg-slate-800 text-white shadow"
+                      : "text-slate-600 bg-white hover:bg-slate-100"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* Counter */}
           <div className="mb-4 flex justify-between items-center">
@@ -1775,7 +1500,6 @@ contractBills.forEach((bill, billIdx) => {
                       <th className="px-4 py-3 text-left font-semibold border-r">Manager</th>
                       <th className="px-4 py-3 text-left font-semibold border-r">Contract Number</th>
                       <th className="px-4 py-3 text-left font-semibold border-r">Contract Value</th>
-                      {/* <th className="px-4 py-3 text-left font-semibold border-r">Penalty</th> */}
                       <th className="px-4 py-3 text-left font-semibold border-r">Started On</th>
                       <th className="px-4 py-3 text-left font-semibold border-r">Validity / Progress</th>
                       <th className="px-4 py-3 text-left font-semibold border-r">Extension</th>
@@ -1787,9 +1511,12 @@ contractBills.forEach((bill, billIdx) => {
                       <tr
                         key={contract._id}
                         className={`transition-colors cursor-pointer ${
-                          statusClasses[contract.status] || "bg-slate-200 text-slate-800"
+                          statusClasses[contract.status] ||
+                          "bg-slate-200 text-slate-800"
                         }`}
-                        onClick={() => navigate(`/dashboard/manager/bills/${contract.fileno}`)}
+                        onClick={() =>
+                          navigate(`/dashboard/manager/bills/${contract.fileno}`)
+                        }
                       >
                         <td className="px-4 py-3 border-r font-semibold text-blue-700">
                           {contract.fileno || "N/A"}
@@ -1802,7 +1529,9 @@ contractBills.forEach((bill, billIdx) => {
                         </td>
                         <td className="px-4 py-3 border-r">
                           <div className="flex text-center flex-col gap-1">
-                            <p className="font-medium capitalize">{contract.managername || "N/A"}</p>
+                            <p className="font-medium capitalize">
+                              {contract.managername || "N/A"}
+                            </p>
                             {contract.owner && (
                               <p className="capitalize bg-green-500 px-2 text-white text-xs rounded">
                                 {contract.owner}
@@ -1815,33 +1544,7 @@ contractBills.forEach((bill, billIdx) => {
                         </td>
                         <td className="px-4 py-3 border-r">
                           ₹{Number(contract.contractvalue || 0).toLocaleString("en-IN")}
-                        
                         </td>
-                        {/* <td className="px-2 py-2 border-r">
-                          {(() => {
-                            const contractValue = Number(contract.contractvalue || 0);
-                            const billsForContract = matchedBills.filter((b) => b.fileno === contract.fileno);
-                            const penalty = billsForContract.reduce((sum, bill) => sum + Number(bill.penalty || 0), 0);
-                            const currentvalue = billsForContract.reduce((sum, bill) => sum + Number(bill.totalamount || 0), 0);
-                            const maxPenalty = contractValue * 0.1;
-                            const percentage = currentvalue > 0 ? ((penalty / currentvalue) * 100).toFixed(1) : 0;
-                            const isHighPenalty = Number(percentage) > 4;
-
-                            return (
-                              <div className="space-y-1" onClick={(e) => e.stopPropagation()}>
-                                <div className={`w-full text-center py-1 rounded font-bold text-white ${isHighPenalty ? "bg-red-600" : "bg-orange-500"}`}>
-                                  {percentage}%
-                                </div>
-                                <div className={`w-full text-center py-1 rounded font-semibold ${isHighPenalty ? "bg-red-100 text-red-800" : "bg-orange-100 text-orange-800"}`}>
-                                  ₹{penalty.toLocaleString("en-IN")}
-                                </div>
-                                <div className="text-xs text-center text-slate-500">
-                                  Max ₹{maxPenalty.toLocaleString("en-IN")}
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        </td> */}
                         <td className="px-4 py-3 border-r whitespace-nowrap overflow-hidden text-ellipsis">
                           {formatDate(contract.startdate)}
                         </td>
@@ -1851,8 +1554,12 @@ contractBills.forEach((bill, billIdx) => {
                               (bill) => bill.fileno === contract.fileno
                             );
 
-                            const metrics = getContractBillingMetrics(contract, contractBills);
-                            const datePercentage = getDateCompletionPercentage(contract);
+                            const metrics = getContractBillingMetrics(
+                              contract,
+                              contractBills
+                            );
+                            const datePercentage =
+                              getDateCompletionPercentage(contract);
 
                             const getDateColor = (pct) => {
                               if (pct >= 100) return "bg-purple-600";
@@ -1869,8 +1576,10 @@ contractBills.forEach((bill, billIdx) => {
                             };
 
                             return (
-                              <div className="min-w-[220px] space-y-3" onClick={(e) => e.stopPropagation()}>
-                                {/* Timeline Progress Bar */}
+                              <div
+                                className="min-w-[220px] space-y-3"
+                                onClick={(e) => e.stopPropagation()}
+                              >
                                 <div>
                                   <div className="flex justify-between text-xs mb-1">
                                     <span className="font-medium text-slate-500">
@@ -1882,13 +1591,16 @@ contractBills.forEach((bill, billIdx) => {
                                   </div>
                                   <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                                     <div
-                                      className={`h-full ${getDateColor(datePercentage)} transition-all duration-500`}
-                                      style={{ width: `${Math.min(100, datePercentage)}%` }}
+                                      className={`h-full ${getDateColor(
+                                        datePercentage
+                                      )} transition-all duration-500`}
+                                      style={{
+                                        width: `${Math.min(100, datePercentage)}%`,
+                                      }}
                                     />
                                   </div>
                                 </div>
 
-                                {/* Billable To Date % Progress Bar */}
                                 <div>
                                   <div className="flex justify-between text-xs mb-1">
                                     <span className="font-medium text-slate-500">
@@ -1900,46 +1612,72 @@ contractBills.forEach((bill, billIdx) => {
                                   </div>
                                   <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                                     <div
-                                      className={`h-full ${getBillableColor(metrics.billableToDatePercentage)} transition-all duration-500`}
-                                      style={{ width: `${Math.min(100, metrics.billableToDatePercentage)}%` }}
+                                      className={`h-full ${getBillableColor(
+                                        metrics.billableToDatePercentage
+                                      )} transition-all duration-500`}
+                                      style={{
+                                        width: `${Math.min(
+                                          100,
+                                          metrics.billableToDatePercentage
+                                        )}%`,
+                                      }}
                                     />
                                   </div>
                                 </div>
 
-                                {/* Actual Billed Badge */}
                                 <div className="flex items-center justify-between gap-1 pt-1">
                                   <span className="inline-block px-2 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded-full text-xs font-semibold">
-                                    Billed: ₹{metrics.actualBilledAmount.toLocaleString("en-IN")}
+                                    Billed: ₹
+                                    {metrics.actualBilledAmount.toLocaleString(
+                                      "en-IN"
+                                    )}
                                   </span>
                                 </div>
 
-                                {/* Active Contract Analytics */}
                                 {!metrics.isExpired && (
                                   <div className="pt-1.5 border-t border-slate-100 text-[11px] space-y-1 text-slate-600">
                                     {metrics.lastBillToDate && (
                                       <div className="flex justify-between items-center">
-                                        <span className="text-slate-400">Last Bill To:</span>
+                                        <span className="text-slate-400">
+                                          Last Bill To:
+                                        </span>
                                         <span className="font-semibold text-slate-700">
                                           {formatDate(metrics.lastBillToDate)}
                                         </span>
                                       </div>
                                     )}
                                     <div className="flex justify-between items-center">
-                                      <span className="text-slate-400">Unbilled:</span>
+                                      <span className="text-slate-400">
+                                        Unbilled:
+                                      </span>
                                       <span className="font-medium text-slate-700">
-                                        ₹{Math.round(metrics.currentBillableValue-metrics.actualBilledAmount).toLocaleString("en-IN")}
+                                        ₹
+                                        {Math.round(
+                                          metrics.currentBillableValue -
+                                            metrics.actualBilledAmount
+                                        ).toLocaleString("en-IN")}
                                       </span>
                                     </div>
                                     <div className="flex justify-between items-center">
-                                      <span className="text-slate-400">Billed + Unbilled:</span>
+                                      <span className="text-slate-400">
+                                        Billed + Unbilled:
+                                      </span>
                                       <span className="font-semibold text-slate-800">
-                                        ₹{Math.round(metrics.currentBillableValue).toLocaleString("en-IN")}
+                                        ₹
+                                        {Math.round(
+                                          metrics.currentBillableValue
+                                        ).toLocaleString("en-IN")}
                                       </span>
                                     </div>
                                     <div className="flex justify-between items-center">
-                                      <span className="text-slate-400">Balance:</span>
+                                      <span className="text-slate-400">
+                                        Balance:
+                                      </span>
                                       <span className="font-semibold text-emerald-700">
-                                        ₹{Math.round(metrics.balanceToBill).toLocaleString("en-IN")}
+                                        ₹
+                                        {Math.round(
+                                          metrics.balanceToBill
+                                        ).toLocaleString("en-IN")}
                                       </span>
                                     </div>
                                   </div>
@@ -1950,17 +1688,20 @@ contractBills.forEach((bill, billIdx) => {
                         </td>
                         <td className="px-4 py-3 border-r whitespace-nowrap text-center font-small font-semibold">
                           {contract.extension && (
-                            <span>
-                              {formatDate(contract.extension)}
-                            </span>
+                            <span>{formatDate(contract.extension)}</span>
                           )}
 
-                            {Number(contract.extendedvalue) > 0 && (
+                          {Number(contract.extendedvalue) > 0 && (
                             <div className="underline">
-                               ₹{Number(contract.extendedvalue).toLocaleString("en-IN")} <br />
-                               Total: ₹{Number(contract.contractvalue || 0) + Number(contract.extendedvalue)}
+                              ₹
+                              {Number(contract.extendedvalue).toLocaleString(
+                                "en-IN"
+                              )}{" "}
+                              <br />
+                              Total: ₹
+                              {Number(contract.contractvalue || 0) +
+                                Number(contract.extendedvalue)}
                             </div>
-                            
                           )}
                         </td>
                         <td className="px-4 py-3 text-center font-bold">
@@ -1978,111 +1719,154 @@ contractBills.forEach((bill, billIdx) => {
                   const contractBills = matchedBills.filter(
                     (bill) => bill.fileno === contract.fileno
                   );
-                  const metrics = getContractBillingMetrics(contract, contractBills);
+                  const metrics = getContractBillingMetrics(
+                    contract,
+                    contractBills
+                  );
                   const datePercentage = getDateCompletionPercentage(contract);
 
-                     const getDateColor = (pct) => {
-                              if (pct >= 100) return "bg-purple-600";
-                              if (pct >= 75) return "bg-red-500";
-                              if (pct >= 50) return "bg-orange-500";
-                              return "bg-indigo-600";
-                            };
-
+                  const getDateColor = (pct) => {
+                    if (pct >= 100) return "bg-purple-600";
+                    if (pct >= 75) return "bg-red-500";
+                    if (pct >= 50) return "bg-orange-500";
+                    return "bg-indigo-600";
+                  };
 
                   let progressColor = "bg-green-500";
-                  if (metrics.billableToDatePercentage >= 100) progressColor = "bg-purple-600";
-                  else if (metrics.billableToDatePercentage >= 75) progressColor = "bg-orange-500";
-                  else if (metrics.billableToDatePercentage >= 50) progressColor = "bg-yellow-500";
+                  if (metrics.billableToDatePercentage >= 100)
+                    progressColor = "bg-purple-600";
+                  else if (metrics.billableToDatePercentage >= 75)
+                    progressColor = "bg-orange-500";
+                  else if (metrics.billableToDatePercentage >= 50)
+                    progressColor = "bg-yellow-500";
 
                   const contractValue = Number(contract.contractvalue || 0);
-                  const penalty = contractBills.reduce((sum, bill) => sum + Number(bill.penalty || 0), 0);
+                  const penalty = contractBills.reduce(
+                    (sum, bill) => sum + Number(bill.penalty || 0),
+                    0
+                  );
 
                   return (
                     <div
                       key={contract._id}
                       className="bg-white rounded-2xl p-3.5 shadow-sm hover:shadow-md border border-slate-200 active:scale-[0.98] transition cursor-pointer flex flex-col justify-between"
-                      onClick={() => navigate(`/dashboard/manager/bills/${contract.fileno}`)}
+                      onClick={() =>
+                        navigate(`/dashboard/manager/bills/${contract.fileno}`)
+                      }
                     >
                       <div>
-                        {/* Header */}
                         <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-100">
                           <span className="font-bold text-purple-700 text-base">
                             {contract.fileno || "N/A"}
                           </span>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge[contract.status] || "bg-slate-100 text-slate-700 border-slate-200"}`}>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                              statusBadge[contract.status] ||
+                              "bg-slate-100 text-slate-700 border-slate-200"
+                            }`}
+                          >
                             {contract.status || "N/A"}
                           </span>
                         </div>
 
-                        {/* Title */}
-                        <h4 className="font-semibold text-slate-800 text-xs line-clamp-2 mb-2 capitalize" title={contract.workname}>
+                        <h4
+                          className="font-semibold text-slate-800 text-xs line-clamp-2 mb-2 capitalize"
+                          title={contract.workname}
+                        >
                           {contract.workname || "N/A"}
                         </h4>
 
-                        {/* Details */}
                         <div className="text-[11px] text-slate-600 space-y-1 mb-3 bg-slate-50 p-2 rounded-xl border border-slate-100">
                           <div className="flex justify-between">
                             <span className="text-slate-400">Division:</span>
-                            <span className="font-medium text-slate-700">{contract.division || "N/A"}</span>
+                            <span className="font-medium text-slate-700">
+                              {contract.division || "N/A"}
+                            </span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-slate-400">Manager:</span>
-                            <span className="font-medium text-slate-700 capitalize">{contract.managername || "N/A"}</span>
+                            <span className="font-medium text-slate-700 capitalize">
+                              {contract.managername || "N/A"}
+                            </span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-slate-400">Contract No:</span>
-                            <span className="font-medium text-slate-700">{contract.contractNumber || "N/A"}</span>
+                            <span className="font-medium text-slate-700">
+                              {contract.contractNumber || "N/A"}
+                            </span>
                           </div>
                           {metrics.lastBillToDate && (
                             <div className="flex justify-between">
-                              <span className="text-slate-400">Last Bill To:</span>
-                              <span className="font-medium text-slate-700">{formatDate(metrics.lastBillToDate)}</span>
+                              <span className="text-slate-400">
+                                Last Bill To:
+                              </span>
+                              <span className="font-medium text-slate-700">
+                                {formatDate(metrics.lastBillToDate)}
+                              </span>
                             </div>
                           )}
                         </div>
 
-                        {/* Progress Bar */}
                         <div className="mb-3">
                           <div className="flex justify-between text-[11px] mb-1 font-semibold text-slate-700">
-                            <span>Billable To Date: ₹{Math.round(metrics.currentBillableValue).toLocaleString("en-IN")}</span>
-                            <span className="text-purple-700">{metrics.billableToDatePercentage}%</span>
+                            <span>
+                              Billable To Date: ₹
+                              {Math.round(
+                                metrics.currentBillableValue
+                              ).toLocaleString("en-IN")}
+                            </span>
+                            <span className="text-purple-700">
+                              {metrics.billableToDatePercentage}%
+                            </span>
                           </div>
                           <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                            <div className={`h-full ${progressColor} transition-all duration-300`} style={{ width: `${Math.min(100, metrics.billableToDatePercentage)}%` }} />
+                            <div
+                              className={`h-full ${progressColor} transition-all duration-300`}
+                              style={{
+                                width: `${Math.min(
+                                  100,
+                                  metrics.billableToDatePercentage
+                                )}%`,
+                              }}
+                            />
                           </div>
                         </div>
 
-                            <div>
-                                  <div className="flex justify-between text-xs mb-1">
-                                    <span className="font-medium text-slate-500">
-                                      Timeline ({formatDate(contract.enddate)})
-                                    </span>
-                                    <span className="font-semibold text-slate-700">
-                                      {datePercentage}%
-                                    </span>
-                                  </div>
-                                  <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                                    <div
-                                      className={`h-full ${getDateColor(datePercentage)} transition-all duration-500`}
-                                      style={{ width: `${Math.min(100, datePercentage)}%` }}
-                                    />
-                                  </div>
-                                </div>
-
-                        
+                        <div>
+                          <div className="flex justify-between text-xs mb-1">
+                            <span className="font-medium text-slate-500">
+                              Timeline ({formatDate(contract.enddate)})
+                            </span>
+                            <span className="font-semibold text-slate-700">
+                              {datePercentage}%
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full ${getDateColor(
+                                datePercentage
+                              )} transition-all duration-500`}
+                              style={{
+                                width: `${Math.min(100, datePercentage)}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
                       </div>
 
-                      {/* Footer Details */}
                       <div className="pt-2 border-t border-slate-100 text-[11px] space-y-1.5">
                         <div className="flex justify-between items-center">
                           <span className="text-slate-400">Actual Billed:</span>
                           <span className="font-semibold text-blue-700">
-                            ₹{metrics.actualBilledAmount.toLocaleString("en-IN")}
+                            ₹
+                            {metrics.actualBilledAmount.toLocaleString("en-IN")}
                           </span>
                         </div>
 
                         <div className="flex justify-between items-center">
-                          <span className="text-slate-400">Contract Value:</span>
+                          <span className="text-slate-400">
+                            Contract Value:
+                          </span>
                           <span className="font-bold text-slate-800">
                             ₹{contractValue.toLocaleString("en-IN")}
                           </span>
@@ -2091,14 +1875,11 @@ contractBills.forEach((bill, billIdx) => {
                         {penalty > 0 && (
                           <div className="flex justify-between items-center text-red-600">
                             <span>Penalty:</span>
-                            <span className="font-bold">₹{penalty.toLocaleString("en-IN")}</span>
+                            <span className="font-bold">
+                              ₹{penalty.toLocaleString("en-IN")}
+                            </span>
                           </div>
                         )}
-
-                        {/* <div className="flex justify-between items-center text-slate-500">
-                          <span>End Date:</span>
-                          <span>{formatDate(contract.enddate)}</span>
-                        </div> */}
 
                         {contract.extension && (
                           <div className="flex justify-between items-center text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
@@ -2116,19 +1897,28 @@ contractBills.forEach((bill, billIdx) => {
               {totalPages > 1 && (
                 <div className="flex justify-between items-center mt-6 bg-white p-4 rounded-xl shadow border border-gray-200">
                   <button
-                    onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                    onClick={() => {
+                      const nextPage = Math.max(currentPage - 1, 1);
+                      setCurrentPage(nextPage);
+                      updateUrlParams({ page: nextPage });
+                    }}
                     disabled={currentPage === 1}
-                    className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed transition font-semibold text-sm"
+                    className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed transition font-semibold text-sm cursor-pointer"
                   >
                     Previous
                   </button>
                   <span className="text-sm font-medium text-slate-600">
-                    Page <strong className="text-slate-900">{currentPage}</strong> of {totalPages}
+                    Page <strong className="text-slate-900">{currentPage}</strong>{" "}
+                    of {totalPages}
                   </span>
                   <button
-                    onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+                    onClick={() => {
+                      const nextPage = Math.min(currentPage + 1, totalPages);
+                      setCurrentPage(nextPage);
+                      updateUrlParams({ page: nextPage });
+                    }}
                     disabled={currentPage === totalPages}
-                    className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed transition font-semibold text-sm"
+                    className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed transition font-semibold text-sm cursor-pointer"
                   >
                     Next
                   </button>

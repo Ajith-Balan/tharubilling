@@ -27,7 +27,7 @@ const Billdetails = () => {
 
   // 1. Identify schema fields to exclude from dynamic column parsing (Added penaltyremarks here)
   const staticKeys = [
-    "_id", "einvoicedate", "billno", "billfrom", "billto", 
+    "_id", "einvoicedate", "billno", "billfrom", "billto","type",
     "billpassdt", "status", "_isCustomStatus", "__v", "createdAt", "updatedAt", "fileno", "sendmail", "penaltyremarks", "penalty"
   ];
 
@@ -403,6 +403,19 @@ const baseEdits = {
                 <p className="text-sm text-slate-600 leading-relaxed">
                   <span className="font-semibold text-slate-900">Name of the Work:</span> {contract.nameofthework || "—"}
                 </p>
+               {contract.types && (
+  <div className="flex flex-wrap items-center gap-1.5">
+    <span className="font-semibold text-slate-900">Work Types:</span>
+    {contract.types.split(" - ").map((type, idx) => (
+      <span
+        key={idx}
+        className="px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-700 rounded"
+      >
+        {type}
+      </span>
+    ))}
+  </div>
+)}
               </div>
             {auth.user.role !== 3 && (
   <div className="flex flex-wrap sm:flex-nowrap gap-3 shrink-0">
@@ -616,7 +629,8 @@ const baseEdits = {
                       <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Bill No.</th>
                       <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Period From</th>
                       <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Period To</th>      
-                      
+                     <th className="sticky top-0 z-20 bg-blue-600 px-3 py-3 border-b border-r border-slate-300 shadow-[0_1px_0_0_rgba(226,232,240,1)] text-center">Type</th>      
+
                       {/* Dynamic Custom Fields Headings */}
                       {dynamicKeys.map((col) => (
                         <th 
@@ -678,6 +692,13 @@ const baseEdits = {
                             ) : (
                               formatDate(bill.billto)
                             )}
+                          </td>    
+
+                              {/* Bill type */}
+                          <td className="px-2 py-3 border-r border-slate-200 text-center text-slate-500 whitespace-nowrap">
+                           
+                              {bill.type}
+                            
                           </td>    
 
                           {/* Render Breakdown Columns dynamically */}
@@ -955,7 +976,7 @@ const baseEdits = {
                   {/* Footer Summary Total Row */}
                   <tfoot className="bg-slate-100 font-mono text-slate-900 font-bold border-t-2 border-slate-300">
                     <tr>
-                      <td colSpan="4" className="px-3 py-3 text-center font-sans uppercase tracking-wider font-extrabold text-slate-700 bg-slate-200">
+                      <td colSpan="5" className="px-3 py-3 text-center font-sans uppercase tracking-wider font-extrabold text-slate-700 bg-slate-200">
                         Total Summary
                       </td>
                       {dynamicKeys.map(col => (
@@ -963,7 +984,7 @@ const baseEdits = {
                           {col.isNumeric ? formatCurrency(calculateTotal(col.key)) : "-"}
                         </td>
                       ))}
-                      <td colSpan="3" className="bg-slate-200"></td>
+                      <td colSpan="" className="bg-slate-200"></td>
                     </tr>
                   </tfoot>
                 </table>

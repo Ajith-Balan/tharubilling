@@ -23,6 +23,7 @@ export async function createcontractController(req, res) {
       validity,
       status,
       remarks,
+      types,
       owner,
       managername,
       managerphone
@@ -101,6 +102,7 @@ export async function createcontractController(req, res) {
       validity,
       status,
       remarks,
+      types,
       owner,
       managername,
       managerphone

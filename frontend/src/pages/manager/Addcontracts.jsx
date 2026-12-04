@@ -9,6 +9,8 @@ import { FaFileExcel, FaUpload, FaDownload } from "react-icons/fa";
 const Addcontracts = () => {
   const [bgItems, setBgItems] = useState([{ key: "", value: "" }]);
   const initialState = {};
+ // Local array state to manage multiple input fields
+  const [typeFields, setTypeFields] = useState([""]);
 
   const [formData, setFormData] = useState(initialState);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -103,6 +105,36 @@ const Addcontracts = () => {
     reader.readAsBinaryString(file);
   };
 
+
+ 
+
+  // Update both the array and the "-" separated string in formData
+  const handleTypeChange = (index, value) => {
+    const updatedFields = [...typeFields];
+    updatedFields[index] = value;
+    setTypeFields(updatedFields);
+
+    setFormData((prev) => ({
+      ...prev,
+      types: updatedFields.filter((item) => item.trim() !== "").join(" - "),
+    }));
+  };
+
+  // Add a new empty input field
+  const addTypeField = () => {
+    setTypeFields([...typeFields, ""]);
+  };
+
+  // Remove a specific input field
+  const removeTypeField = (index) => {
+    const updatedFields = typeFields.filter((_, i) => i !== index);
+    setTypeFields(updatedFields);
+
+    setFormData((prev) => ({
+      ...prev,
+      types: updatedFields.filter((item) => item.trim() !== "").join(" - "),
+    }));
+  };
   // ====== EXISTING HANDLERS ======
   const addBgItem = () => { setBgItems([...bgItems, { key: "", value: "" }]); };
   const removeBgItem = (index) => {
@@ -236,6 +268,47 @@ const Addcontracts = () => {
                   <label className={labelClass}>Contract/LOA Number</label>
                   <input type="text" name="contractNumber" value={formData.contractNumber} onChange={handleChange} className={inputClass} required />
                 </div>
+                <div>
+      <div className="flex items-center justify-between mb-1">
+        <label className={labelClass}>Types</label>
+        <button
+          type="button"
+          onClick={addTypeField}
+          className="text-sm text-blue-600 hover:underline font-medium"
+        >
+          + Add Field
+        </button>
+      </div>
+
+      <div className="space-y-2">
+        {typeFields.map((val, index) => (
+          <div key={index} className="flex items-center gap-2">
+            <input
+              type="text"
+              value={val}
+              onChange={(e) => handleTypeChange(index, e.target.value)}
+              className={inputClass}
+              placeholder={`Type ${index + 1}`}
+              required={index === 0}
+            />
+            {typeFields.length > 1 && (
+              <button
+                type="button"
+                onClick={() => removeTypeField(index)}
+                className="px-2 py-1 text-red-500 hover:text-red-700"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Preview of what gets saved in formData.types */}
+      <p className="text-xs text-gray-500 mt-1">
+        Saved value: {formData.types}
+      </p>
+    </div>
               </div>
             </div>
 

@@ -69,10 +69,10 @@ const Addbill = () => {
   };
 
   useEffect(() => {
-    if (auth?.user) {
+    if (formData?.fileno) {
       fetchContract();
     }
-  }, [auth?.user]);
+  }, [formData?.fileno]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -291,51 +291,81 @@ setTimeout(() => {
           <form onSubmit={handleSubmit} className="space-y-6 mt-4">
             {/* General Info & Period */}
             <div className="bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
-              <div className="bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 px-6 py-5">
-                <p className="text-blue-100 text-sm mt-1">Select work category and billing period</p>
-              </div>
-              <div className="p-6">
-                <div className="bg-gradient-to-r from-slate-50 to-blue-50 border border-blue-100 rounded-2xl p-5">
-                  <div className="flex items-center gap-2 mb-4">
-                    <label className={labelClass}>File No for this bill</label>
-                    <input
-                      type="text"
-                      name="fileno"
-                      value={auth?.user?.fileno || formData.fileno || fileno}
-                      onChange={handleChange}
-                      required
-                      className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-100 transition-all"
-                    />
-                  </div>
+  <div className="bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 px-6 py-5">
+    <p className="text-blue-100 text-sm mt-1">Select work category and billing period</p>
+  </div>
+  <div className="p-6">
+    <div className="bg-gradient-to-r from-slate-50 to-blue-50 border border-blue-100 rounded-2xl p-5 space-y-4">
+      
+      {/* File No & Work Type Row */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label className={labelClass || "block text-sm font-medium text-slate-700 mb-2"}>
+            File No for this bill
+          </label>
+          <input
+            type="text"
+            name="fileno"
+            value={auth?.user?.fileno || formData.fileno || fileno}
+            onChange={handleChange}
+            required
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-100 transition-all"
+          />
+        </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 items-end">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">From Date</label>
-                      <input
-                        type="date"
-                        name="billfrom"
-                        value={formData.billfrom}
-                        onChange={handleChange}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
-                      />
-                    </div>
-                    <div className="hidden md:flex items-center justify-center pb-3">
-                      <div className="bg-blue-600 text-white px-4 py-2 rounded-full font-semibold shadow">→</div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">To Date</label>
-                      <input
-                        type="date"
-                        name="billto"
-                        value={formData.billto}
-                        onChange={handleChange}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+        <div>
+          <label className={labelClass || "block text-sm font-medium text-slate-700 mb-2"}>
+            Work Type
+          </label>
+          <select
+            name="type"
+            value={formData.type || ""}
+            onChange={handleChange}
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-100 transition-all"
+          >
+            <option value="">Select work type</option>
+            {contract?.types
+              ?.split(/\s*-\s*/)
+              .filter(Boolean)
+              .map((item, index) => (
+                <option key={index} value={item}>
+                  {item}
+                </option>
+              ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Billing Period Row */}
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 items-end">
+        <div>
+          <label className="block text-sm font-medium text-slate-700 mb-2">From Date</label>
+          <input
+            type="date"
+            name="billfrom"
+            value={formData.billfrom}
+            onChange={handleChange}
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+          />
+        </div>
+        <div className="hidden md:flex items-center justify-center pb-3">
+          <div className="bg-blue-600 text-white px-4 py-2 rounded-full font-semibold shadow">→</div>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700 mb-2">To Date</label>
+          <input
+            type="date"
+            name="billto"
+            value={formData.billto}
+            onChange={handleChange}
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+          />
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
 
             {/* Basic Bill Details */}
             <div className="bg-white rounded-2xl shadow-md p-6">
@@ -381,6 +411,7 @@ setTimeout(() => {
                 Amount  Details
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+                
                 <div>
                   <label className={labelClass}>Net Amount</label>
                   <input type="number" name="netamount" value={formData.netamount} onChange={handleChange} className={inputClass} />

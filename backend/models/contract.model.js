@@ -74,6 +74,7 @@ managername:{
     remarks:{
       type:String
     },
+    types:{type:String},
 
     role: {
       type: Number,

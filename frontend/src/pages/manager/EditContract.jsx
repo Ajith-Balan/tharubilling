@@ -195,6 +195,12 @@ const [showPassword, setShowPassword] = useState(false);
                   <label className={labelClass}>Contract/LOA Number</label>
                   <input type="text" name="contractNumber" value={formData.contractNumber} onChange={handleChange} className={inputClass} required />
                 </div>
+                  <div>
+                  <label className={labelClass}>Work Types For Billing eg. MCC - PFTR - PIT & YARD </label>
+                  
+
+                  <input type="text" name="types" value={formData.types} onChange={handleChange} className={inputClass} required />
+                </div>
               </div>
             </div>
 

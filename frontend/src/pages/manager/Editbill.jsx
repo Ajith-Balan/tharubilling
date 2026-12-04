@@ -16,6 +16,7 @@ const Editbill = () => {
    
     customFields: {},
   };
+  const [contract, setContract] = useState([]);
 
   const [formData, setFormData] = useState(initialState);
   const [isLoading, setIsLoading] = useState(true);
@@ -70,6 +71,26 @@ const Editbill = () => {
       fetchBillDetails();
     }
   }, [id]);
+
+
+
+    const fetchContract = async () => {
+    try {
+      const res = await axios.get(
+        `${import.meta.env.VITE_APP_BACKEND}/api/v1/contracts/get-contract-by-fileno/${formData.fileno || auth?.user?.fileno}`
+      );
+      const contractData = Array.isArray(res.data) ? res.data[0] : res.data;
+      setContract(contractData || {});
+    } catch (err) {
+      console.error("Error fetching contract:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (formData?.fileno) {
+      fetchContract();
+    }
+  }, [formData?.fileno]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -224,6 +245,28 @@ const Editbill = () => {
                       className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-100 transition-all"
                     />
                   </div>
+
+                     <div>
+          <label className={labelClass || "block text-sm font-medium text-slate-700 mb-2"}>
+            Work Type
+          </label>
+          <select
+            name="type"
+            value={formData.type || ""}
+            onChange={handleChange}
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-100 transition-all"
+          >
+            <option value="">Select work type</option>
+            {contract?.types
+              ?.split(/\s*-\s*/)
+              .filter(Boolean)
+              .map((item, index) => (
+                <option key={index} value={item}>
+                  {item}
+                </option>
+              ))}
+          </select>
+        </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 items-end">
                     <div>
