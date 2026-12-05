@@ -230,8 +230,14 @@ const baseEdits = {
     return undefined;
   };
 
-  const totalBillValue = filteredBills.reduce((sum, b) => sum + (Number(getBillValue(b, "totalamount")) || 0), 0);
-  const totalNetAmount = filteredBills.reduce((sum, b) => sum + (Number(getBillValue(b, "amountpssd")) || 0), 0);
+const nonPvcBills = filteredBills.filter(
+  (bill) => String(bill.type || "").toLowerCase() !== "pvc"
+);
+
+const totalBillValue = nonPvcBills.reduce((sum, b) => sum + (Number(getBillValue(b, "totalamount")) || 0),0);
+
+const totalNetAmount = nonPvcBills.reduce((sum, b) => sum + (Number(getBillValue(b, "amountpssd")) || 0),0);
+
   const totalPenalty = filteredBills.reduce((sum, b) => sum + (Number(getBillValue(b, "penalty")) || 0), 0);
 
   const getContractPeriod = (startDate, endDate) => {

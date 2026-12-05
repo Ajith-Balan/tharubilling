@@ -19,6 +19,7 @@ import { toast } from "react-toastify";
 import BackButton from "../../components/layout/BackButton";
 import * as XLSX from "xlsx";
 import { useNavigate, useParams } from "react-router-dom";
+import ExcelJS from "exceljs";
 
 const BillHistory = () => {
   const navigate = useNavigate();
@@ -147,14 +148,15 @@ const BillHistory = () => {
   const filteredAndSortedBills = useMemo(() => {
     let result = [...bills];
 
-    if (searchQuery.trim() !== "") {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(
-        (bill) =>
-          (bill.billno || "").toLowerCase().includes(q) ||
-          (bill.fileno || "").toLowerCase().includes(q)
-      );
-    }
+ if (searchQuery.trim() !== "") {
+  const q = searchQuery.trim().toLowerCase();
+
+  result = result.filter(
+    (bill) =>
+      String(bill.billno || "").trim().toLowerCase().includes(q) ||
+      String(bill.fileno || "").trim().toLowerCase().includes(q)
+  );
+}
 
     if (statusFilter === "PENDING" || statusFilter === "NOT_TAKEN") {
       // Do not display existing bills when viewing unbilled/pending-contract views
@@ -317,15 +319,27 @@ const BillHistory = () => {
           )
         : 0;
 
-    const monthlyAmount =
-      Number(
-        contract.monthlyamount ||
-          contract.monthly_amount ||
-          contract.rate ||
-          contract.amount ||
-          0
-      ) || latestBillAmount;
+ const getMonthsDifference = (startDate, endDate) => {
+  const start = new Date(startDate);
+  const end = new Date(endDate);
 
+  return (
+    (end.getFullYear() - start.getFullYear()) * 12 +
+    (end.getMonth() - start.getMonth()) +
+    1
+  );
+};
+
+const totalMonths = getMonthsDifference(
+  contract.startdate,
+  contract.enddate
+);
+
+const monthlyAmount =
+  totalMonths > 0
+    ? Number(contract.contractvalue || 0) / totalMonths
+    : 0;
+    
     const pendingList = [];
     let cursor = new Date(startMonth);
 
@@ -419,14 +433,25 @@ const BillHistory = () => {
       }
     }
 
-    if (searchQuery.trim() !== "") {
-      const q = searchQuery.trim().toLowerCase();
-      contracts = contracts.filter(
-        (c) =>
-          normalizeFileNo(c.fileno).includes(q) ||
-          String(c.workname || "").toLowerCase().includes(q)
-      );
-    }
+if (searchQuery.trim() !== "") {
+  const q = searchQuery.trim().toLowerCase();
+
+  const matchingBillFileNos = new Set(
+    filteredAndSortedBills.map((bill) =>
+      String(bill.fileno || "").trim().toLowerCase()
+    )
+  );
+
+  contracts = contracts.filter((c) => {
+    const fileNo = normalizeFileNo(c.fileno);
+
+    return (
+      fileNo.includes(q) ||
+      String(c.workname || "").toLowerCase().includes(q) ||
+      matchingBillFileNos.has(fileNo)
+    );
+  });
+}
 
     if (contractTab !== "All") {
       contracts = contracts.filter(
@@ -471,90 +496,407 @@ const BillHistory = () => {
     return allContracts.slice(start, start + contractsPerPage);
   }, [allContracts, currentPage]);
 
-  const handleExportExcel = () => {
-    try {
-      if (contractFilteredBills.length === 0) {
-        toast.warning("No data matching applied filters to export.");
-        return;
-      }
+  // const handleExportExcel = () => {
+  //   try {
+  //     if (contractFilteredBills.length === 0) {
+  //       toast.warning("No data matching applied filters to export.");
+  //       return;
+  //     }
 
-      const sortedBillsForExport = [...contractFilteredBills].sort((a, b) => {
-        const fileA = String(a.fileno || "").trim();
-        const fileB = String(b.fileno || "").trim();
-        return fileB.localeCompare(fileA, undefined, {
-          numeric: true,
-          sensitivity: "base",
+  //     const sortedBillsForExport = [...contractFilteredBills].sort((a, b) => {
+  //       const fileA = String(a.fileno || "").trim();
+  //       const fileB = String(b.fileno || "").trim();
+  //       return fileB.localeCompare(fileA, undefined, {
+  //         numeric: true,
+  //         sensitivity: "base",
+  //       });
+  //     });
+
+  //     const formatIfDate = (val, key) => {
+  //       if (!val) return "-";
+  //       const lowerKey = key.toLowerCase();
+  //       if (lowerKey.includes("date") || lowerKey.includes("dt")) {
+  //         const parsed = new Date(val);
+  //         if (!isNaN(parsed.getTime())) {
+  //           return parsed.toISOString().split("T")[0];
+  //         }
+  //       }
+  //       return val;
+  //     };
+
+  //     const exportRows = sortedBillsForExport.map((bill) => {
+  //       const currentContract = contractsMap[bill.fileno] || {};
+  //       const gross = Number(bill.netamount || 0);
+  //       const penalty = Number(bill.penalty || 0);
+
+  //       return {
+  //         "File No": bill.fileno,
+  //         "Work Name": `${currentContract.workname || ""} - ${
+  //           currentContract.division || ""
+  //         }`,
+  //         "Bill No": bill.billno || "" ,
+  //         "E-Invoice Date": formatIfDate(bill.einvoicedate, "date"),
+  //         "Bill From": formatIfDate(bill.billfrom, "date"),
+  //         "Bill To": formatIfDate(bill.billto, "date"),
+  //         "Net Amount": Number(bill.netamount || ""),
+  //         GST: Number(bill.gst || ""),
+  //         "Total Amount": Number(bill.totalamount || ""),
+  //         "Amount Passed": Number(bill.amountpssd || ""),
+  //         "Passed Date": formatIfDate(bill.billpassdt, "date"),
+  //         TDS: Number(bill.tds || ""),
+  //         "GST TDS": Number(bill.gsttds || ""),
+  //         CC: Number(bill.cc || ""),
+  //         SD: Number(bill.sd || ""),
+  //         "ESI/PF Penalty": Number(bill.esi_pfpenalty || ""),
+  //         Penalty: Number(bill.penalty || ""),
+  //         Others: Number(bill.others || ""),
+  //         Status: bill.status,
+  //         "Penalty %": gross
+  //           ? ((penalty / gross) * 100).toFixed(2) + "%"
+  //           : "0%",
+  //       };
+  //     });
+
+  //     const worksheet = XLSX.utils.json_to_sheet(exportRows);
+  //     const workbook = XLSX.utils.book_new();
+  //     XLSX.utils.book_append_sheet(workbook, worksheet, "Ledger Account Summary");
+
+  //     const colWidths = Object.keys(exportRows[0] || {}).map((key) => ({
+  //       wch:
+  //         Math.max(
+  //           key.length,
+  //           ...exportRows.map((row) => String(row[key] ?? "").length)
+  //         ) + 3,
+  //     }));
+  //     worksheet["!cols"] = colWidths;
+
+  //     XLSX.writeFile(
+  //       workbook,
+  //       `Contract_Complete_Report_${new Date().toISOString().split("T")[0]}.xlsx`
+  //     );
+  //     toast.success("Excel ledger file generated successfully with all fields!");
+  //   } catch (err) {
+  //     console.error("Export failure: ", err);
+  //     toast.error("Failed to compile Excel file export");
+  //   }
+  // };
+
+
+
+const handleExportExcel = async () => {
+  try {
+    const actualBills = [...contractFilteredBills];
+
+    // Actual bill rows
+    const billRows = actualBills.map((bill) => {
+      const contract = contractsMap[bill.fileno || ""] || {};
+      const gross = Number(bill.netamount) || 0;
+      const penalty = Number(bill.penalty) || 0;
+
+      return {
+        "File No": bill.fileno || "",
+        "Work Name": contract.workname || "",
+        Division: contract.division || "",
+        Contact: [contract.managername, contract.managerphone]
+          .filter(Boolean)
+          .join(" | "),
+        "Bill No": bill.billno || "",
+        "E-Invoice Date": formatDate(bill.einvoicedate || ""),
+        "Bill From": formatDate(bill.billfrom || ""),
+        "Bill To": formatDate(bill.billto || ""),
+        "Net Amount": Number(bill.netamount) || 0,
+        GST: Number(bill.gst) || 0,
+        "Total Amount": Number(bill.totalamount) || 0,
+        "Amount Passed": Number(bill.amountpssd) || 0,
+        "Passed Date": formatDate(bill.billpassdt || ""),
+        TDS: Number(bill.tds) || 0,
+        "GST TDS": Number(bill.gsttds) || 0,
+        CC: Number(bill.cc) || 0,
+        SD: Number(bill.sd) || 0,
+        "ESI/PF Penalty": Number(bill.esi_pfpenalty) || 0,
+        Penalty: penalty,
+        Others: Number(bill.others) || 0,
+        Status: bill.status || "PENDING",
+        "Penalty %": gross
+          ? `${((penalty / gross) * 100).toFixed(2)}%`
+          : "0%",
+        rowType: "ACTUAL",
+      };
+    });
+
+    // NOT TAKEN rows
+    const pendingRows = [];
+
+    if (
+      statusFilter === "All" ||
+      statusFilter === "NOT_TAKEN" ||
+      statusFilter === "PENDING"
+    ) {
+      allContracts.forEach((contract) => {
+        const pendingMonths = getUnbilledMonthsList(contract);
+
+        pendingMonths.forEach((pending) => {
+          pendingRows.push({
+            "File No": contract.fileno || "",
+            "Work Name": contract.workname || "",
+            Division: contract.division || "",
+            Contact: [contract.managername, contract.managerphone]
+              .filter(Boolean)
+              .join(" | "),
+            "Bill No": pending.monthLabel || "NOT TAKEN",
+            "E-Invoice Date": "-",
+            "Bill From": formatDate(pending.billfrom || ""),
+            "Bill To": formatDate(pending.billto || ""),
+            "Net Amount": "",
+            GST: "",
+            "Total Amount": Number(pending.monthlyAmount) || 0,
+            "Amount Passed": "",
+            "Passed Date": "-",
+            TDS: "",
+            "GST TDS": "",
+            CC: "",
+            SD: "",
+            "ESI/PF Penalty": "",
+            Penalty: "",
+            Others: "",
+            Status: "NOT TAKEN",
+            "Penalty %": "0%",
+            rowType: "PENDING",
+          });
         });
       });
+    }
 
-      const formatIfDate = (val, key) => {
-        if (!val) return "-";
-        const lowerKey = key.toLowerCase();
-        if (lowerKey.includes("date") || lowerKey.includes("dt")) {
-          const parsed = new Date(val);
-          if (!isNaN(parsed.getTime())) {
-            return parsed.toISOString().split("T")[0];
-          }
-        }
-        return val;
+    const exportRows = [...billRows, ...pendingRows];
+
+    if (!exportRows.length) {
+      toast.warning("No bills or pending records available to export.");
+      return;
+    }
+
+    // Sort records
+    exportRows.sort((a, b) => {
+      const fileCompare = String(b["File No"]).localeCompare(
+        String(a["File No"]),
+        undefined,
+        { numeric: true, sensitivity: "base" }
+      );
+
+      return fileCompare ||
+        String(a["Bill From"]).localeCompare(String(b["Bill From"]));
+    });
+
+    const columns = [
+      "File No",
+      "Work Name",
+      "Division",
+      "Contact",
+      "Bill No",
+      "E-Invoice Date",
+      "Bill From",
+      "Bill To",
+      "Net Amount",
+      "GST",
+      "Total Amount",
+      "Amount Passed",
+      "Passed Date",
+      "TDS",
+      "GST TDS",
+      "CC",
+      "SD",
+      "ESI/PF Penalty",
+      "Penalty",
+      "Others",
+      "Status",
+      "Penalty %",
+    ];
+
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "Tharu & Sons";
+    workbook.created = new Date();
+    workbook.modified = new Date();
+
+    const worksheet = workbook.addWorksheet("Bill Summary");
+
+    // Simple column configuration
+    worksheet.columns = columns.map((key) => ({
+      header: key,
+      key,
+      width: Math.min(
+        Math.max(
+          key.length + 4,
+          ...exportRows.map((row) => String(row[key] ?? "").length + 3)
+        ),
+        35
+      ),
+    }));
+
+    // Add rows
+    exportRows.forEach((item) => {
+      const cleanRow = {};
+
+      columns.forEach((key) => {
+        const value = item[key];
+
+        // Prevent invalid Excel cell values
+        cleanRow[key] =
+          value === null || value === undefined || typeof value === "object"
+            ? ""
+            : value;
+      });
+
+      worksheet.addRow(cleanRow);
+    });
+
+    // Freeze first row and first four columns
+    worksheet.views = [
+      {
+        state: "frozen",
+        xSplit: 4,
+        ySplit: 1,
+        topLeftCell: "E2",
+      },
+    ];
+
+    // Header styling
+    const header = worksheet.getRow(1);
+    header.height = 30;
+
+    header.eachCell({ includeEmpty: true }, (cell) => {
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF172554" },
       };
 
-      const exportRows = sortedBillsForExport.map((bill) => {
-        const currentContract = contractsMap[bill.fileno] || {};
-        const gross = Number(bill.netamount || 0);
-        const penalty = Number(bill.penalty || 0);
+      cell.font = {
+        bold: true,
+        color: { argb: "FFFFFFFF" },
+        size: 11,
+      };
 
-        return {
-          "File No": bill.fileno,
-          "Work Name": `${currentContract.workname || ""} - ${
-            currentContract.division || ""
-          }`,
-          "Bill No": bill.billno || "",
-          "E-Invoice Date": formatIfDate(bill.einvoicedate, "date"),
-          "Bill From": formatIfDate(bill.billfrom, "date"),
-          "Bill To": formatIfDate(bill.billto, "date"),
-          "Net Amount": Number(bill.netamount || ""),
-          GST: Number(bill.gst || ""),
-          "Total Amount": Number(bill.totalamount || ""),
-          "Amount Passed": Number(bill.amountpssd || ""),
-          "Passed Date": formatIfDate(bill.billpassdt, "date"),
-          TDS: Number(bill.tds || ""),
-          "GST TDS": Number(bill.gsttds || ""),
-          CC: Number(bill.cc || ""),
-          SD: Number(bill.sd || ""),
-          "ESI/PF Penalty": Number(bill.esi_pfpenalty || ""),
-          Penalty: Number(bill.penalty || ""),
-          Others: Number(bill.others || ""),
-          Status: bill.status,
-          "Penalty %": gross
-            ? ((penalty / gross) * 100).toFixed(2) + "%"
-            : "0%",
+      cell.alignment = {
+        horizontal: "center",
+        vertical: "middle",
+        wrapText: true,
+      };
+
+      cell.border = {
+        top: { style: "thin", color: { argb: "FF94A3B8" } },
+        bottom: { style: "thin", color: { argb: "FF94A3B8" } },
+        left: { style: "thin", color: { argb: "FF94A3B8" } },
+        right: { style: "thin", color: { argb: "FF94A3B8" } },
+      };
+    });
+
+    // Data styling
+    worksheet.eachRow((row, rowNumber) => {
+      if (rowNumber === 1) return;
+
+      const item = exportRows[rowNumber - 2];
+      const isPending = item?.rowType === "PENDING";
+
+      row.height = 23;
+
+      row.eachCell({ includeEmpty: true }, (cell) => {
+        cell.font = {
+          name: "Arial",
+          size: 10,
+          bold: isPending,
+          color: {
+            argb: isPending ? "FF991B1B" : "FF1E293B",
+          },
+        };
+
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: {
+            argb: isPending
+              ? "FFFECACA"
+              : rowNumber % 2 === 0
+                ? "FFF8FAFC"
+                : "FFFFFFFF",
+          },
+        };
+
+        cell.alignment = {
+          horizontal: "center",
+          vertical: "middle",
+          wrapText: true,
+        };
+
+        cell.border = {
+          top: { style: "thin", color: { argb: "FFD1D5DB" } },
+          bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
+          left: { style: "thin", color: { argb: "FFD1D5DB" } },
+          right: { style: "thin", color: { argb: "FFD1D5DB" } },
         };
       });
 
-      const worksheet = XLSX.utils.json_to_sheet(exportRows);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, "Ledger Account Summary");
+      // Status cell
+      const statusCell = row.getCell(21);
 
-      const colWidths = Object.keys(exportRows[0] || {}).map((key) => ({
-        wch:
-          Math.max(
-            key.length,
-            ...exportRows.map((row) => String(row[key] ?? "").length)
-          ) + 3,
-      }));
-      worksheet["!cols"] = colWidths;
+      statusCell.font = {
+        bold: true,
+        color: {
+          argb: isPending ? "FFB91C1C" : "FF166534",
+        },
+      };
 
-      XLSX.writeFile(
-        workbook,
-        `Contract_Complete_Report_${new Date().toISOString().split("T")[0]}.xlsx`
-      );
-      toast.success("Excel ledger file generated successfully with all fields!");
-    } catch (err) {
-      console.error("Export failure: ", err);
-      toast.error("Failed to compile Excel file export");
-    }
-  };
+      // Number formatting
+      [9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20].forEach((index) => {
+        const cell = row.getCell(index);
+
+        if (typeof cell.value === "number") {
+          cell.numFmt = '#,##,##0.00';
+          cell.alignment = {
+            horizontal: "right",
+            vertical: "middle",
+          };
+        }
+      });
+    });
+
+    // Excel filter
+    worksheet.autoFilter = {
+      from: "A1",
+      to: `V${exportRows.length + 1}`,
+    };
+
+    // Generate Excel
+    const buffer = await workbook.xlsx.writeBuffer();
+
+    const blob = new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `Contract_Bill_Report_${new Date()
+      .toISOString()
+      .slice(0, 10)}.xlsx`;
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    // Revoke after download has started
+    setTimeout(() => {
+      window.URL.revokeObjectURL(url);
+    }, 1000);
+
+    toast.success(
+      `Excel exported! ${billRows.length} actual bills and ${pendingRows.length} NOT TAKEN months.`
+    );
+  } catch (error) {
+    console.error("Excel export error:", error);
+    toast.error(`Excel export failed: ${error.message || "Unknown error"}`);
+  }
+};
+
 
   const handleSave = async () => {
     try {
@@ -692,6 +1034,23 @@ const BillHistory = () => {
       pendingMonths === 1 ? "Month" : "Months"
     } Pending`;
   };
+
+
+  const exportCount =
+  statusFilter === "NOT_TAKEN" || statusFilter === "PENDING"
+    ? allContracts.reduce(
+        (total, contract) =>
+          total + getUnbilledMonthsList(contract).length,
+        0
+      )
+    : contractFilteredBills.length +
+      (statusFilter === "All"
+        ? allContracts.reduce(
+            (total, contract) =>
+              total + getUnbilledMonthsList(contract).length,
+            0
+          )
+        : 0);
 
   return (
     <Layout title="Bill History Categorized - Manager">
@@ -842,14 +1201,14 @@ const BillHistory = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    onClick={handleExportExcel}
-                    disabled={filteredAndSortedBills.length === 0}
-                    className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-bold px-4 py-2 rounded-lg shadow transition-all cursor-pointer"
-                  >
-                    <FaFileDownload size={13} />
-                    <span>Download Excel ({contractFilteredBills.length})</span>
-                  </button>
+                <button
+  onClick={handleExportExcel}
+  disabled={exportCount === 0}
+  className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold px-4 py-2 rounded-lg shadow transition-all"
+>
+  <FaFileDownload size={13} />
+  <span>Download Excel ({exportCount})</span>
+</button>
 
                   {/* Division Filter Dropdown */}
                   <div className="flex items-center space-x-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
@@ -1623,8 +1982,8 @@ const BillHistory = () => {
                                     {formatDate(pending.billto)}
                                   </td>
                                   <td className="px-2 py-2 border-r border-slate-200 text-right font-semibold text-slate-700">
-                                    {pending.monthlyAmoungt > 0
-                                      ? formatCurrency(pending.monthlyAmhount)
+                                    {pending.monthlyAmount > 0
+                                      ? formatCurrency(pending.monthlyAmount)
                                       : "-"}
                                   </td>
                                   <td className="px-2 py-2 border-r border-slate-200 text-right text-slate-400">
