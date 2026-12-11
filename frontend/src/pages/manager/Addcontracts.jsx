@@ -245,7 +245,7 @@ const Addcontracts = () => {
                   <input type="date" name="date" value={formData.date} onChange={handleChange} className={inputClass} />
                 </div>
                 <div>
-                  <label className={labelClass}>Railway</label>
+                  <label className={labelClass}>Railway/Zone</label>
                   <input type="text" name="railway" value={formData.railway} onChange={handleChange} className={inputClass} required />
                 </div>
                 <div>

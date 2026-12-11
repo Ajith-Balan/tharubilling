@@ -178,6 +178,8 @@ const Contracts = () => {
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get("q") || "");
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get("status") || "All");
   const [divisionFilter, setDivisionFilter] = useState(() => searchParams.get("division") || "All");
+    const [railway, setRailway] = useState(() => searchParams.get("railway") || "All");
+
   const [subFilter, setSubFilter] = useState(() => searchParams.get("sub") || "All");
   const [startDate, setStartDate] = useState(() => searchParams.get("from") || "");
   const [endDate, setEndDate] = useState(() => searchParams.get("to") || "");
@@ -229,6 +231,7 @@ const Contracts = () => {
     setSearchTerm(searchParams.get("q") || "");
     setStatusFilter(searchParams.get("status") || "All");
     setDivisionFilter(searchParams.get("division") || "All");
+    setRailway(searchParams.get("railway") || "All");
     setSubFilter(searchParams.get("sub") || "All");
     setStartDate(searchParams.get("from") || "");
     setEndDate(searchParams.get("to") || "");
@@ -242,6 +245,7 @@ const Contracts = () => {
     searchTerm.trim() !== "" ||
     statusFilter !== "All" ||
     divisionFilter !== "All" ||
+    railway !== "All" ||
     subFilter !== "All" ||
     Boolean(startDate) ||
     Boolean(endDate) ||
@@ -252,6 +256,7 @@ const Contracts = () => {
     setSearchTerm("");
     setStatusFilter("All");
     setDivisionFilter("All");
+    setRailway("All");
     setSubFilter("All");
     setStartDate("");
     setEndDate("");
@@ -361,6 +366,11 @@ const Contracts = () => {
     new Set(contracts.map((c) => c.division).filter(Boolean))
   ).sort();
 
+
+  const uniqueRailways = Array.from(
+    new Set(contracts.map((c) => c.railway).filter(Boolean))
+  ).sort();
+
   // Filter Logic
   const filteredContracts = contracts.filter((contract) => {
     if (
@@ -379,6 +389,10 @@ const Contracts = () => {
     }
 
     if (divisionFilter !== "All" && contract.division !== divisionFilter) {
+      return false;
+    }
+
+    if (railway !== "All" && contract.railway !== railway) {
       return false;
     }
 
@@ -1298,7 +1312,7 @@ const Contracts = () => {
                             🔔
                           </div>
                           <div className="flex-1">
-                            <h4 className="font-semibold text-purple-700">
+                            <h4 className="font-semibold textsetRailway-purple-700">
                               {item.fileno}{" "}
                               {item.contractNumber && `- ${item.contractNumber}`}
                             </h4>
@@ -1323,7 +1337,7 @@ const Contracts = () => {
           </div>
 
           {/* Search, Filter & Sort Controls */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+          <div className="grid grid-cols-1 sm:grid-cols-4 lg:grid-cols-5 gap-3 mb-6">
             <div className="relative">
               <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
@@ -1341,6 +1355,27 @@ const Contracts = () => {
             </div>
 
             <div className="relative flex items-center bg-white border border-slate-300 rounded-xl shadow-sm px-3 py-2">
+              <FaBuilding className="text-slate-500 mr-2 text-sm" />
+              <select
+                value={railway}
+                onChange={(e) => {
+                  const nextRailway = e.target.value;
+                  setRailway(nextRailway);
+                  setCurrentPage(1);
+                  updateUrlParams({ railway: nextRailway, page: 1 });
+                }}
+                className="bg-transparent font-medium text-slate-700 outline-none cursor-pointer text-sm w-full"
+              >
+                <option value="All">All Zones</option>
+                {uniqueRailways.map((railway) => (
+                  <option key={railway} value={railway}>
+                    {railway}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+              <div className="relative flex items-center bg-white border border-slate-300 rounded-xl shadow-sm px-3 py-2">
               <FaBuilding className="text-slate-500 mr-2 text-sm" />
               <select
                 value={divisionFilter}
