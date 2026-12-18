@@ -18,7 +18,7 @@ import {
 import { toast } from "react-toastify";
 import BackButton from "../../components/layout/BackButton";
 import * as XLSX from "xlsx";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, Link } from "react-router-dom";
 import ExcelJS from "exceljs";
 
 const BillHistory = () => {
@@ -1955,6 +1955,10 @@ const handleExportExcel = async () => {
                                             >
                                               <FaTrash size={14} />
                                             </button>
+                                             <Link  to={`/dashboard/manager/editbill/${bill._id}`}
+                                                  className="p-1 text-slate-400 hover:text-green-600 hover:bg-red-50 rounded" >
+                                                  <FaEdit size={14} />
+                                              </Link>
                                           </div>
                                         )}
                                       </td>
