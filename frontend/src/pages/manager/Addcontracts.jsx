@@ -132,7 +132,7 @@ const Addcontracts = () => {
 
     setFormData((prev) => ({
       ...prev,
-      types: updatedFields.filter((item) => item.trim() !== "").join(" - "),
+      types: updatedFields.filter((item) => item.trim() !== "").join("-"),
     }));
   };
   // ====== EXISTING HANDLERS ======

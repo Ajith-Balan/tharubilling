@@ -412,7 +412,7 @@ const totalNetAmount = nonPvcBills.reduce((sum, b) => sum + (Number(getBillValue
                {contract.types && (
   <div className="flex flex-wrap items-center gap-1.5">
     <span className="font-semibold text-slate-900">Work Types:</span>
-    {contract.types.split(" - ").map((type, idx) => (
+    {contract.types.split("-").map((type, idx) => (
       <span
         key={idx}
         className="px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-700 rounded"
@@ -578,6 +578,8 @@ const totalNetAmount = nonPvcBills.reduce((sum, b) => sum + (Number(getBillValue
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-blue-500">Total Bill Value</p>
                 <p className="text-xl font-black text-blue-600 font-mono mt-1">₹ {formatCurrency(totalBillValue)}</p>
+                   {filteredBills.type == "pvc" && (
+                <p className="text-xs mt-1 text-slate-400">(without pvc) </p>)}
               </div>
               <div className="p-3 bg-blue-50 text-blue-600 rounded-lg hidden sm:block"><FaFileInvoiceDollar size={20} /></div>
             </div>
@@ -585,6 +587,7 @@ const totalNetAmount = nonPvcBills.reduce((sum, b) => sum + (Number(getBillValue
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-blue-500">Net Amount Collected</p>
                 <p className="text-xl font-black text-emerald-600 font-mono mt-1">₹ {formatCurrency(totalNetAmount)}</p>
+                <p className="text-xs mt-1 text-slate-400">(without pvc) </p>
               </div>
               <div className="p-3 bg-emerald-50 text-blue-500 rounded-lg hidden sm:block"><FaFileInvoiceDollar size={20} /></div>
             </div>

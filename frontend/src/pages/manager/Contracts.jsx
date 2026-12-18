@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import Layout from "../../components/layout/Layout";
 import { useAuth } from "../../context/Auth";
 import axios from "axios";
@@ -42,21 +42,34 @@ const getDateCompletionPercentage = (contract) => {
 
   if (todayDay < startDay) return 0;
 
-  const hasExtension = contract.extension && !isNaN(new Date(contract.extension).getTime());
+  const hasExtension =
+    contract.extension && !isNaN(new Date(contract.extension).getTime());
   const extEndDay = hasExtension ? parseZeroTimeDate(contract.extension) : null;
   const effectiveEndDay = extEndDay || origEndDay;
 
   const MS_PER_DAY = 1000 * 60 * 60 * 24;
-  const originalDurationDays = Math.max(1, Math.floor((origEndDay - startDay) / MS_PER_DAY));
+  const originalDurationDays = Math.max(
+    1,
+    Math.floor((origEndDay - startDay) / MS_PER_DAY)
+  );
 
   if (todayDay >= effectiveEndDay) {
     if (!extEndDay) return 100;
-    const totalExtendedDays = Math.max(1, Math.floor((extEndDay - startDay) / MS_PER_DAY));
-    return Math.max(100, Math.round((totalExtendedDays / originalDurationDays) * 100));
+    const totalExtendedDays = Math.max(
+      1,
+      Math.floor((extEndDay - startDay) / MS_PER_DAY)
+    );
+    return Math.max(
+      100,
+      Math.round((totalExtendedDays / originalDurationDays) * 100)
+    );
   }
 
   const elapsedDays = Math.floor((todayDay - startDay) / MS_PER_DAY);
-  const activeDurationDays = Math.max(1, Math.floor((effectiveEndDay - startDay) / MS_PER_DAY));
+  const activeDurationDays = Math.max(
+    1,
+    Math.floor((effectiveEndDay - startDay) / MS_PER_DAY)
+  );
 
   return Math.max(0, Math.round((elapsedDays / activeDurationDays) * 100));
 };
@@ -109,7 +122,11 @@ const getContractBillingMetrics = (contract, contractBills = []) => {
   let lastBillToDate = null;
   contractBills.forEach((bill) => {
     const rawDate =
-      bill.billto || bill.billpassdt || bill.billdate || bill.date || bill.createdAt;
+      bill.billto ||
+      bill.billpassdt ||
+      bill.billdate ||
+      bill.date ||
+      bill.createdAt;
     const parsedDate = parseZeroTimeDate(rawDate);
     if (parsedDate && (!lastBillToDate || parsedDate > lastBillToDate)) {
       lastBillToDate = parsedDate;
@@ -127,7 +144,8 @@ const getContractBillingMetrics = (contract, contractBills = []) => {
     requiredDailyRate = totalContractValue / totalContractDays;
 
     if (!isExpired) {
-      const calculationEndDay = todayDay < effectiveEndDay ? todayDay : effectiveEndDay;
+      const calculationEndDay =
+        todayDay < effectiveEndDay ? todayDay : effectiveEndDay;
       const unbilledStartDay = lastBillToDate
         ? new Date(
             lastBillToDate.getFullYear(),
@@ -142,7 +160,8 @@ const getContractBillingMetrics = (contract, contractBills = []) => {
           Math.floor((calculationEndDay - unbilledStartDay) / MS_PER_DAY) + 1;
       }
 
-      currentBillableValue = actualBilledAmount + unbilledDays * requiredDailyRate;
+      currentBillableValue =
+        actualBilledAmount + unbilledDays * requiredDailyRate;
     }
   }
 
@@ -167,6 +186,13 @@ const getContractBillingMetrics = (contract, contractBills = []) => {
   };
 };
 
+const sortByFileNoDesc = (list = []) =>
+  [...list].sort(
+    (a, b) =>
+      parseInt(b.fileno?.replace(/\D/g, "") || "0", 10) -
+      parseInt(a.fileno?.replace(/\D/g, "") || "0", 10)
+  );
+
 const Contracts = () => {
   const [auth] = useAuth();
   const [contracts, setContracts] = useState([]);
@@ -176,10 +202,15 @@ const Contracts = () => {
 
   // Initialize Search, Filter, Sort & Pagination States from URL
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get("q") || "");
-  const [statusFilter, setStatusFilter] = useState(() => searchParams.get("status") || "All");
-  const [divisionFilter, setDivisionFilter] = useState(() => searchParams.get("division") || "All");
-    const [railway, setRailway] = useState(() => searchParams.get("railway") || "All");
-
+  const [statusFilter, setStatusFilter] = useState(
+    () => searchParams.get("status") || "All"
+  );
+  const [divisionFilter, setDivisionFilter] = useState(
+    () => searchParams.get("division") || "All"
+  );
+  const [railway, setRailway] = useState(
+    () => searchParams.get("railway") || "All"
+  );
   const [subFilter, setSubFilter] = useState(() => searchParams.get("sub") || "All");
   const [startDate, setStartDate] = useState(() => searchParams.get("from") || "");
   const [endDate, setEndDate] = useState(() => searchParams.get("to") || "");
@@ -189,7 +220,9 @@ const Contracts = () => {
     return Number.isInteger(p) && p > 0 ? p : 1;
   });
 
-  const [loading, setLoading] = useState(true);
+  // Separate loading states so totals & top summary render immediately without blocking
+  const [contractsLoading, setContractsLoading] = useState(true);
+  const [billsLoading, setBillsLoading] = useState(true);
   const [showNotifications, setShowNotifications] = useState(false);
   const notificationRef = useRef(null);
 
@@ -209,6 +242,7 @@ const Contracts = () => {
             value === "" ||
             (key === "status" && value === "All") ||
             (key === "division" && value === "All") ||
+            (key === "railway" && value === "All") ||
             (key === "sub" && value === "All") ||
             (key === "sort" && (value === "all" || value === "")) ||
             (key === "page" && Number(value) === 1);
@@ -272,82 +306,91 @@ const Contracts = () => {
     return d.toLocaleDateString("en-GB").replace(/\//g, "-");
   };
 
-  const fetchContracts = async () => {
+  const fetchContracts = async (signal) => {
     try {
-      setLoading(true);
+      setContractsLoading(true);
       const res = await axios.get(
-        `${import.meta.env.VITE_APP_BACKEND}/api/v1/contracts/getcontracts`
+        `${import.meta.env.VITE_APP_BACKEND}/api/v1/contracts/getcontracts`,
+        { signal }
       );
-      const sortedContracts = (res.data.contracts || []).sort(
-        (a, b) =>
-          parseInt(b.fileno?.replace(/\D/g, "") || "0", 10) -
-          parseInt(a.fileno?.replace(/\D/g, "") || "0", 10)
-      );
-      setContracts(sortedContracts);
+      if (signal?.aborted) return;
+      setContracts(sortByFileNoDesc(res.data?.contracts || []));
     } catch (err) {
+      if (axios.isCancel(err) || err.name === "CanceledError") return;
       console.error("Error fetching contracts:", err);
       toast.error("Failed to load contracts");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setContractsLoading(false);
+      }
     }
   };
 
-  const fetchBills = async () => {
+  const fetchBills = async (signal) => {
     try {
+      setBillsLoading(true);
       const res = await axios.get(
-        `${import.meta.env.VITE_APP_BACKEND}/api/v1/bills/getbills`
+        `${import.meta.env.VITE_APP_BACKEND}/api/v1/bills/getbills`,
+        { signal }
       );
-      setBills(res.data.bills || []);
+      if (signal?.aborted) return;
+      setBills(res.data?.bills || []);
     } catch (err) {
+      if (axios.isCancel(err) || err.name === "CanceledError") return;
       console.error("Error fetching bills:", err);
       toast.error("Failed to load bills");
+    } finally {
+      if (!signal?.aborted) {
+        setBillsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    const delayDebounceFn = setTimeout(async () => {
-      if (searchTerm.trim() !== "") {
-        try {
-          const res = await axios.get(
-            `${import.meta.env.VITE_APP_BACKEND}/api/v1/contracts/search/${searchTerm}`
-          );
-          setContracts(res.data || []);
-        } catch (err) {
-          console.error("Error hitting search endpoint:", err);
-        }
-      } else if (auth?.user) {
-        fetchContracts();
-      }
-    }, 400);
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchTerm, auth?.user]);
-
-  useEffect(() => {
-    if (auth?.user) {
-      fetchBills();
-    }
+    const controller = new AbortController();
+    fetchContracts(controller.signal);
+    fetchBills(controller.signal);
+    return () => controller.abort();
   }, [auth?.user]);
 
-  const contractPeriods = contracts.map((c) => c.fileno).filter(Boolean);
-  const matchedBills = bills.filter((bill) =>
-    contractPeriods.includes(bill.fileno)
-  );
+  const billsByFileNo = useMemo(() => {
+    const map = new Map();
+    for (const bill of bills) {
+      if (!bill?.fileno) continue;
+      if (!map.has(bill.fileno)) {
+        map.set(bill.fileno, []);
+      }
+      map.get(bill.fileno).push(bill);
+    }
+    return map;
+  }, [bills]);
 
-  const contractNotifications = contracts
-    .filter((contract) => contract.status === "Active")
-    .map((contract) => {
-      const contractBills = matchedBills.filter(
-        (bill) => bill.fileno === contract.fileno
-      );
-      const metrics = getContractBillingMetrics(contract, contractBills);
-      return {
-        fileno: contract.fileno,
-        contractNumber: contract.contractNumber,
-        percentage: metrics.billableToDatePercentage,
-      };
-    })
-    .filter((item) => item.percentage >= 100);
+  const metricsByFileNo = useMemo(() => {
+    const map = new Map();
+    for (const contract of contracts) {
+      const key = contract.fileno || contract._id;
+      const contractBills = contract.fileno
+        ? billsByFileNo.get(contract.fileno) || []
+        : [];
+      map.set(key, getContractBillingMetrics(contract, contractBills));
+    }
+    return map;
+  }, [contracts, billsByFileNo]);
+
+  const contractNotifications = useMemo(() => {
+    return contracts
+      .filter((contract) => contract.status === "Active")
+      .map((contract) => {
+        const key = contract.fileno || contract._id;
+        const metrics = metricsByFileNo.get(key);
+        return {
+          fileno: contract.fileno,
+          contractNumber: contract.contractNumber,
+          percentage: metrics?.billableToDatePercentage ?? 0,
+        };
+      })
+      .filter((item) => item.percentage >= 100);
+  }, [contracts, metricsByFileNo]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -362,96 +405,147 @@ const Contracts = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const uniqueDivisions = Array.from(
-    new Set(contracts.map((c) => c.division).filter(Boolean))
-  ).sort();
-
-
-  const uniqueRailways = Array.from(
-    new Set(contracts.map((c) => c.railway).filter(Boolean))
-  ).sort();
-
-  // Filter Logic
-  const filteredContracts = contracts.filter((contract) => {
-    if (
-      statusFilter !== "All" &&
-      contract.status?.toLowerCase() !== statusFilter.toLowerCase()
-    ) {
-      return false;
-    }
-
-    if (subFilter === "sub" && contract.owner?.toLowerCase() !== "sub") {
-      return false;
-    }
-
-    if (subFilter === "removeSub" && contract.owner?.toLowerCase() === "sub") {
-      return false;
-    }
-
-    if (divisionFilter !== "All" && contract.division !== divisionFilter) {
-      return false;
-    }
-
-    if (railway !== "All" && contract.railway !== railway) {
-      return false;
-    }
-
-    if (startDate) {
-      const start = new Date(startDate);
-      start.setHours(0, 0, 0, 0);
-      if (!contract.startdate || new Date(contract.startdate) < start) {
-        return false;
-      }
-    }
-    if (endDate) {
-      const end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
-      if (!contract.startdate || new Date(contract.startdate) > end) {
-        return false;
-      }
-    }
-
-    const searchLower = searchTerm.toLowerCase();
-    return (
-      (contract.fileno?.toLowerCase() || "").includes(searchLower) ||
-      (contract.division?.toLowerCase() || "").includes(searchLower) ||
-      (contract.workname?.toLowerCase() || "").includes(searchLower) ||
-      (contract.contractNumber?.toLowerCase() || "").includes(searchLower)
-    );
-  });
-
-  // Sort Logic
-  const sortedContracts = [...filteredContracts].sort((a, b) => {
-    if (sortBy === "date-desc")
-      return new Date(b.startdate || 0) - new Date(a.startdate || 0);
-    if (sortBy === "date-asc")
-      return new Date(a.startdate || 0) - new Date(b.startdate || 0);
-    if (sortBy === "value-desc")
-      return (Number(b.contractvalue) || 0) - (Number(a.contractvalue) || 0);
-    if (sortBy === "value-asc")
-      return (Number(a.contractvalue) || 0) - (Number(b.contractvalue) || 0);
-    return 0;
-  });
-
-  // Dynamic Dashboard Metrics Aggregate
-  const aggregateMetrics = sortedContracts.reduce(
-    (acc, contract) => {
-      const contractBills = matchedBills.filter(
-        (bill) => bill.fileno === contract.fileno
-      );
-
-      const metrics = getContractBillingMetrics(contract, contractBills);
-
-      acc.totalBilled += metrics.actualBilledAmount;
-      acc.totalBillableToDate += metrics.currentBillableValue;
-      acc.totalBalanceToBill += metrics.balanceToBill;
-
-      return acc;
-    },
-    { totalBilled: 0, totalBillableToDate: 0, totalBalanceToBill: 0 }
+  const uniqueDivisions = useMemo(
+    () =>
+      Array.from(
+        new Set(contracts.map((c) => c.division).filter(Boolean))
+      ).sort(),
+    [contracts]
   );
 
-  // Pagination Engine
+  const uniqueRailways = useMemo(
+    () =>
+      Array.from(
+        new Set(contracts.map((c) => c.railway).filter(Boolean))
+      ).sort(),
+    [contracts]
+  );
+
+  const sortedContracts = useMemo(() => {
+    const searchLower = searchTerm.trim().toLowerCase();
+    const start = startDate ? new Date(`${startDate}T00:00:00`) : null;
+    const end = endDate ? new Date(`${endDate}T23:59:59.999`) : null;
+
+    const filtered = contracts.filter((contract) => {
+      if (
+        statusFilter !== "All" &&
+        contract.status?.toLowerCase() !== statusFilter.toLowerCase()
+      ) {
+        return false;
+      }
+
+      if (subFilter === "sub" && contract.owner?.toLowerCase() !== "sub") {
+        return false;
+      }
+
+      if (
+        subFilter === "removeSub" &&
+        contract.owner?.toLowerCase() === "sub"
+      ) {
+        return false;
+      }
+
+      if (divisionFilter !== "All" && contract.division !== divisionFilter) {
+        return false;
+      }
+
+      if (railway !== "All" && contract.railway !== railway) {
+        return false;
+      }
+
+      if (start && (!contract.startdate || new Date(contract.startdate) < start)) {
+        return false;
+      }
+      if (end && (!contract.startdate || new Date(contract.startdate) > end)) {
+        return false;
+      }
+
+      if (!searchLower) return true;
+
+      return [
+        contract.fileno,
+        contract.railway,
+        contract.division,
+        contract.workname,
+        contract.managername,
+        contract.owner,
+        contract.contractNumber,
+      ].some((field) => String(field || "").toLowerCase().includes(searchLower));
+    });
+
+    if (sortBy === "date-desc") {
+      return [...filtered].sort(
+        (a, b) => new Date(b.startdate || 0) - new Date(a.startdate || 0)
+      );
+    }
+    if (sortBy === "date-asc") {
+      return [...filtered].sort(
+        (a, b) => new Date(a.startdate || 0) - new Date(b.startdate || 0)
+      );
+    }
+    if (sortBy === "value-desc") {
+      return [...filtered].sort(
+        (a, b) => (Number(b.contractvalue) || 0) - (Number(a.contractvalue) || 0)
+      );
+    }
+    if (sortBy === "value-asc") {
+      return [...filtered].sort(
+        (a, b) => (Number(a.contractvalue) || 0) - (Number(b.contractvalue) || 0)
+      );
+    }
+    return filtered;
+  }, [
+    contracts,
+    searchTerm,
+    statusFilter,
+    subFilter,
+    divisionFilter,
+    railway,
+    startDate,
+    endDate,
+    sortBy,
+  ]);
+
+  const statusCounts = useMemo(() => {
+    let active = 0;
+    let extended = 0;
+    let completed = 0;
+    let closed = 0;
+
+    for (const c of sortedContracts) {
+      const st = c.status?.toLowerCase();
+      if (st === "active") active++;
+      else if (st === "extended") extended++;
+      else if (st === "completed") completed++;
+      else if (st === "closed") closed++;
+    }
+
+    return {
+      all: sortedContracts.length,
+      active,
+      extended,
+      completed,
+      closed,
+    };
+  }, [sortedContracts]);
+
+  const aggregateMetrics = useMemo(() => {
+    return sortedContracts.reduce(
+      (acc, contract) => {
+        const key = contract.fileno || contract._id;
+        const metrics = metricsByFileNo.get(key);
+        if (!metrics) return acc;
+
+        acc.totalBilled += metrics.actualBilledAmount;
+        acc.totalBillableToDate += metrics.currentBillableValue;
+        acc.totalBalanceToBill += metrics.balanceToBill;
+
+        return acc;
+      },
+      { totalBilled: 0, totalBillableToDate: 0, totalBalanceToBill: 0 }
+    );
+  }, [sortedContracts, metricsByFileNo]);
+
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
   const currentDisplayedContracts = sortedContracts.slice(
@@ -505,7 +599,7 @@ const Contracts = () => {
         return Number.isFinite(n) ? n : 0;
       };
 
-      const formatDate = (value) => {
+      const formatExcelDate = (value) => {
         if (!value) return "";
         const d = new Date(value);
         if (Number.isNaN(d.getTime())) return value;
@@ -637,8 +731,8 @@ const Contracts = () => {
 
         const metrics = getContractBillingMetrics(contract, contractBills);
 
-        const railway = contract.railway || "";
-        const division = contract.division || "";
+        const contractRailway = contract.railway || "";
+        const contractDivision = contract.division || "";
         const workName = contract.workname || "";
         const trainName = contract.trainname || "";
 
@@ -647,11 +741,7 @@ const Contracts = () => {
         const totalValue = contractValue + extendedValue;
         const maximumPenalty = totalValue * 0.1;
 
-        const billsForContract = matchedBills.filter(
-          (b) => b.fileno === contract.fileno
-        );
-
-        const actualPenalty = billsForContract.reduce(
+        const actualPenalty = contractBills.reduce(
           (sum, bill) => sum + Number(bill.penalty || 0),
           0
         );
@@ -661,16 +751,16 @@ const Contracts = () => {
 
         const row = contractsWS.addRow([
           contract.fileno,
-          railway,
-          division,
+          contractRailway,
+          contractDivision,
           workName,
           trainName,
           contract.contractNumber || "",
-          formatDate(contract.date || ""),
+          formatExcelDate(contract.date || ""),
           getContractMonths(contract.startdate, contract.enddate) + " Months",
-          formatDate(contract.startdate),
-          formatDate(contract.enddate),
-          formatDate(contract.extension),
+          formatExcelDate(contract.startdate),
+          formatExcelDate(contract.enddate),
+          formatExcelDate(contract.extension),
           totalValue,
           extendedValue,
           metrics.billableToDatePercentage,
@@ -773,7 +863,9 @@ const Contracts = () => {
         ws.getCell("E1").alignment = { horizontal: "center" };
 
         ws.mergeCells("E2:J2");
-        ws.getCell("E2").value = `${contract.railway || ""}-${contract.division || ""}`;
+        ws.getCell("E2").value = `${contract.railway || ""}-${
+          contract.division || ""
+        }`;
         ws.getCell("E2").font = {
           bold: true,
           color: { argb: COLORS.red },
@@ -790,19 +882,22 @@ const Contracts = () => {
         ws.getCell("A6").value = "Contract Agreement No:";
         ws.getCell("B6").value = contract.contractNumber || fileNo;
         ws.getCell("D6").value = "Date";
-        ws.getCell("E6").value = formatDate(contract.date || "");
+        ws.getCell("E6").value = formatExcelDate(contract.date || "");
         ws.getCell("A7").value = "LOA No:";
         ws.getCell("B7").value = contract.loa || "";
         ws.getCell("A8").value = "Period:";
         ws.getCell("B8").value =
           getContractMonths(contract.startdate, contract.enddate) + " Months";
         ws.getCell("A9").value = "Date of Commencement:";
-        ws.getCell("B9").value = formatDate(contract.startdate);
+        ws.getCell("B9").value = formatExcelDate(contract.startdate);
         ws.getCell("A10").value = "Date of Completion:";
-        ws.getCell("B10").value = formatDate(contract.extension || contract.enddate);
+        ws.getCell("B10").value = formatExcelDate(
+          contract.extension || contract.enddate
+        );
         ws.getCell("A11").value = "Total Contract Value";
         ws.getCell("B11").value =
-          safeNumber(contract.contractvalue) + safeNumber(contract.extendedvalue);
+          safeNumber(contract.contractvalue) +
+          safeNumber(contract.extendedvalue);
         ws.getCell("B11").numFmt = moneyFormat;
 
         ws.getCell("F8").value = "Work Executed (%)";
@@ -829,7 +924,9 @@ const Contracts = () => {
 
         ws.getCell("J12").value = "Maximum Applicable Penalty";
         ws.getCell("K12").value =
-          (safeNumber(contract.contractvalue) + safeNumber(contract.extendedvalue)) * 0.1;
+          (safeNumber(contract.contractvalue) +
+            safeNumber(contract.extendedvalue)) *
+          0.1;
         ws.getCell("K12").numFmt = moneyFormat;
 
         ws.getCell("J13").value = "Penalty Imposed Till Date";
@@ -837,7 +934,9 @@ const Contracts = () => {
         ws.getCell("K13").numFmt = moneyFormat;
 
         ws.getCell("L13").value =
-          safeNumber(contract.contractvalue) + safeNumber(contract.extendedvalue) > 0
+          safeNumber(contract.contractvalue) +
+            safeNumber(contract.extendedvalue) >
+          0
             ? safeNumber(contract.penalty) /
               ((safeNumber(contract.contractvalue) +
                 safeNumber(contract.extendedvalue)) *
@@ -854,7 +953,9 @@ const Contracts = () => {
           ws.getCell(address).border = border;
         });
 
-        const contractBills = exportBills.filter((bill) => bill.fileno === fileNo);
+        const contractBills = exportBills.filter(
+          (bill) => bill.fileno === fileNo
+        );
 
         const fixedColumnKeys = [
           "einvoicedate",
@@ -925,7 +1026,9 @@ const Contracts = () => {
           return contractBills.some((bill) => {
             const val = bill[col.key];
             if (col.type === "number") return safeNumber(val) !== 0;
-            return val !== undefined && val !== null && String(val).trim() !== "";
+            return (
+              val !== undefined && val !== null && String(val).trim() !== ""
+            );
           });
         });
 
@@ -999,7 +1102,7 @@ const Contracts = () => {
               cell.alignment = { horizontal: "right", vertical: "middle" };
               cell.numFmt = moneyFormat;
             } else if (col.type === "date") {
-              cell.value = formatDate(rawVal || "");
+              cell.value = formatExcelDate(rawVal || "");
               cell.alignment = { horizontal: "center", vertical: "middle" };
             } else if (col.type === "number") {
               cell.value = safeNumber(rawVal);
@@ -1060,20 +1163,10 @@ const Contracts = () => {
     }
   };
 
-  if (loading) {
-    return (
-      <Layout>
-        <div className="p-6 animate-pulse">
-          <div className="h-10 bg-gray-200 rounded w-64 mb-6"></div>
-          <div className="bg-white rounded-xl shadow p-4">
-            {[...Array(8)].map((_, i) => (
-              <div key={i} className="h-14 bg-gray-200 rounded mb-3"></div>
-            ))}
-          </div>
-        </div>
-      </Layout>
-    );
-  }
+  const unbilledTotal = Math.max(
+    0,
+    aggregateMetrics.totalBillableToDate - aggregateMetrics.totalBilled
+  );
 
   return (
     <Layout title="Contract & Bill Management - Manager">
@@ -1101,7 +1194,8 @@ const Contracts = () => {
 
               <button
                 onClick={exportToExcel}
-                className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl font-semibold shadow transition duration-200 text-sm cursor-pointer"
+                disabled={contractsLoading || billsLoading}
+                className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-4 py-2.5 rounded-xl font-semibold shadow transition duration-200 text-sm cursor-pointer"
               >
                 <FaFileExcel className="text-lg" />
                 <span>Export Excel ({sortedContracts.length})</span>
@@ -1109,9 +1203,9 @@ const Contracts = () => {
             </div>
           </div>
 
-          {/* Cards (Reflect Filtered/Sorted Data) */}
-          <div className="space-y-4 text-slate-800">
-            {/* Status Filter Buttons (Clickable Actions) */}
+          {/* Totals & Status Summary (Shown Immediately Without Full-Page Blocking) */}
+          <div className="space-y-4 text-slate-800 mb-4">
+            {/* Status Filter Buttons */}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
               <button
                 onClick={() => {
@@ -1128,7 +1222,7 @@ const Contracts = () => {
                   </span>
                 </div>
                 <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
-                  {sortedContracts.length}
+                  {contractsLoading ? "..." : statusCounts.all}
                 </span>
               </button>
 
@@ -1147,7 +1241,7 @@ const Contracts = () => {
                   </span>
                 </div>
                 <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
-                  {sortedContracts.filter((c) => c.status === "Active").length}
+                  {contractsLoading ? "..." : statusCounts.active}
                 </span>
               </button>
 
@@ -1166,11 +1260,7 @@ const Contracts = () => {
                   </span>
                 </div>
                 <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
-                  {
-                    sortedContracts.filter(
-                      (c) => c.status?.toLowerCase() === "extended"
-                    ).length
-                  }
+                  {contractsLoading ? "..." : statusCounts.extended}
                 </span>
               </button>
 
@@ -1189,10 +1279,7 @@ const Contracts = () => {
                   </span>
                 </div>
                 <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
-                  {
-                    sortedContracts.filter((c) => c.status === "Completed")
-                      .length
-                  }
+                  {contractsLoading ? "..." : statusCounts.completed}
                 </span>
               </button>
 
@@ -1211,19 +1298,23 @@ const Contracts = () => {
                   </span>
                 </div>
                 <span className="text-sm sm:text-base font-bold text-blue-700 ml-1">
-                  {sortedContracts.filter((c) => c.status === "Closed").length}
+                  {contractsLoading ? "..." : statusCounts.closed}
                 </span>
               </button>
             </div>
 
             {/* Financial Metrics Viewable Content */}
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3">
               <div className="p-3 sm:p-3.5 rounded-xl bg-white border border-blue-200 border-l-4 border-l-blue-500 shadow-sm">
                 <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide">
                   Total Billed
                 </p>
                 <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
-                  ₹{Math.round(aggregateMetrics.totalBilled).toLocaleString("en-IN")}
+                  {billsLoading
+                    ? "Calculating..."
+                    : `₹${Math.round(aggregateMetrics.totalBilled).toLocaleString(
+                        "en-IN"
+                      )}`}
                 </h2>
                 <p className="text-[10px] text-slate-400 mt-1">Actual Billed</p>
               </div>
@@ -1233,11 +1324,9 @@ const Contracts = () => {
                   Unbilled Amount
                 </p>
                 <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
-                  ₹
-                  {Math.round(
-                    aggregateMetrics.totalBillableToDate -
-                      aggregateMetrics.totalBilled
-                  ).toLocaleString("en-IN")}
+                  {billsLoading
+                    ? "Calculating..."
+                    : `₹${Math.round(unbilledTotal).toLocaleString("en-IN")}`}
                 </h2>
                 <p className="text-[10px] text-slate-400 mt-1">Till Now</p>
               </div>
@@ -1247,10 +1336,11 @@ const Contracts = () => {
                   Current Total Billed
                 </p>
                 <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
-                  ₹
-                  {Math.round(aggregateMetrics.totalBillableToDate).toLocaleString(
-                    "en-IN"
-                  )}
+                  {billsLoading
+                    ? "Calculating..."
+                    : `₹${Math.round(
+                        aggregateMetrics.totalBillableToDate
+                      ).toLocaleString("en-IN")}`}
                 </h2>
                 <p className="text-[10px] text-slate-400 mt-1">
                   Billed + Unbilled
@@ -1262,10 +1352,11 @@ const Contracts = () => {
                   Balance To Bill
                 </p>
                 <h2 className="text-base sm:text-lg font-bold text-slate-800 mt-0.5">
-                  ₹
-                  {Math.round(aggregateMetrics.totalBalanceToBill).toLocaleString(
-                    "en-IN"
-                  )}
+                  {billsLoading
+                    ? "Calculating..."
+                    : `₹${Math.round(
+                        aggregateMetrics.totalBalanceToBill
+                      ).toLocaleString("en-IN")}`}
                 </h2>
                 <p className="text-[10px] text-slate-400 mt-1">
                   Remaining Value
@@ -1312,7 +1403,7 @@ const Contracts = () => {
                             🔔
                           </div>
                           <div className="flex-1">
-                            <h4 className="font-semibold textsetRailway-purple-700">
+                            <h4 className="font-semibold text-purple-700">
                               {item.fileno}{" "}
                               {item.contractNumber && `- ${item.contractNumber}`}
                             </h4>
@@ -1367,15 +1458,15 @@ const Contracts = () => {
                 className="bg-transparent font-medium text-slate-700 outline-none cursor-pointer text-sm w-full"
               >
                 <option value="All">All Zones</option>
-                {uniqueRailways.map((railway) => (
-                  <option key={railway} value={railway}>
-                    {railway}
+                {uniqueRailways.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
                   </option>
                 ))}
               </select>
             </div>
 
-              <div className="relative flex items-center bg-white border border-slate-300 rounded-xl shadow-sm px-3 py-2">
+            <div className="relative flex items-center bg-white border border-slate-300 rounded-xl shadow-sm px-3 py-2">
               <FaBuilding className="text-slate-500 mr-2 text-sm" />
               <select
                 value={divisionFilter}
@@ -1518,7 +1609,13 @@ const Contracts = () => {
             </span>
           </div>
 
-          {currentDisplayedContracts.length === 0 ? (
+          {contractsLoading ? (
+            <div className="bg-white rounded-xl shadow border border-gray-200 p-4 animate-pulse mb-8">
+              {[...Array(6)].map((_, i) => (
+                <div key={i} className="h-12 bg-gray-200 rounded mb-3"></div>
+              ))}
+            </div>
+          ) : currentDisplayedContracts.length === 0 ? (
             <div className="bg-white text-center py-12 rounded-xl shadow border border-gray-200 text-gray-500 mb-8">
               No contracts matched your current filters or search query terms.
             </div>
@@ -1529,221 +1626,243 @@ const Contracts = () => {
                 <table className="min-w-full text-sm text-gray-700">
                   <thead className="bg-blue-500 border-b text-white">
                     <tr>
-                      <th className="px-4 py-3 text-left font-semibold border-r">File No</th>
-                      <th className="px-4 py-3 text-left font-semibold border-r">Division</th>
-                      <th className="px-4 py-3 text-left font-semibold border-r">Name of Work</th>
-                      <th className="px-4 py-3 text-left font-semibold border-r">Manager</th>
-                      <th className="px-4 py-3 text-left font-semibold border-r">Contract Number</th>
-                      <th className="px-4 py-3 text-left font-semibold border-r">Contract Value</th>
-                      <th className="px-4 py-3 text-left font-semibold border-r">Started On</th>
-                      <th className="px-4 py-3 text-left font-semibold border-r">Validity / Progress</th>
-                      <th className="px-4 py-3 text-left font-semibold border-r">Extension</th>
-                      <th className="px-4 py-3 text-center font-semibold">Status</th>
+                      <th className="px-4 py-3 text-left font-semibold border-r">
+                        File No
+                      </th>
+                      <th className="px-4 py-3 text-left font-semibold border-r">
+                        Division
+                      </th>
+                      <th className="px-4 py-3 text-left font-semibold border-r">
+                        Name of Work
+                      </th>
+                      <th className="px-4 py-3 text-left font-semibold border-r">
+                        Manager
+                      </th>
+                      <th className="px-4 py-3 text-left font-semibold border-r">
+                        Contract Number
+                      </th>
+                      <th className="px-4 py-3 text-left font-semibold border-r">
+                        Contract Value
+                      </th>
+                      <th className="px-4 py-3 text-left font-semibold border-r">
+                        Started On
+                      </th>
+                      <th className="px-4 py-3 text-left font-semibold border-r">
+                        Validity / Progress
+                      </th>
+                      <th className="px-4 py-3 text-left font-semibold border-r">
+                        Extension
+                      </th>
+                      <th className="px-4 py-3 text-center font-semibold">
+                        Status
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {currentDisplayedContracts.map((contract) => (
-                      <tr
-                        key={contract._id}
-                        className={`transition-colors cursor-pointer ${
-                          statusClasses[contract.status] ||
-                          "bg-slate-200 text-slate-800"
-                        }`}
-                        onClick={() =>
-                          navigate(`/dashboard/manager/bills/${contract.fileno}`)
-                        }
-                      >
-                        <td className="px-4 py-3 border-r font-semibold text-blue-700">
-                          {contract.fileno || "N/A"}
-                        </td>
-                        <td className="px-4 py-3 font-medium border-r">
-                          {contract.division || "N/A"}
-                        </td>
-                        <td className="px-4 py-3 border-r capitalize">
-                          {contract.workname || "N/A"}
-                        </td>
-                        <td className="px-4 py-3 border-r">
-                          <div className="flex text-center flex-col gap-1">
-                            <p className="font-medium capitalize">
-                              {contract.managername || "N/A"}
-                            </p>
-                            {contract.owner && (
-                              <p className="capitalize bg-green-500 px-2 text-white text-xs rounded">
-                                {contract.owner}
+                    {currentDisplayedContracts.map((contract) => {
+                      const key = contract.fileno || contract._id;
+                      const metrics =
+                        metricsByFileNo.get(key) ||
+                        getContractBillingMetrics(contract, []);
+                      const datePercentage =
+                        getDateCompletionPercentage(contract);
+
+                      const getDateColor = (pct) => {
+                        if (pct >= 100) return "bg-purple-600";
+                        if (pct >= 75) return "bg-red-500";
+                        if (pct >= 50) return "bg-orange-500";
+                        return "bg-indigo-600";
+                      };
+
+                      const getBillableColor = (pct) => {
+                        if (pct >= 100) return "bg-emerald-600";
+                        if (pct >= 75) return "bg-teal-500";
+                        if (pct >= 50) return "bg-blue-500";
+                        return "bg-sky-500";
+                      };
+
+                      return (
+                        <tr
+                          key={contract._id}
+                          className={`transition-colors cursor-pointer ${
+                            statusClasses[contract.status] ||
+                            "bg-slate-200 text-slate-800"
+                          }`}
+                          onClick={() =>
+                            navigate(
+                              `/dashboard/manager/bills/${contract.fileno}`
+                            )
+                          }
+                        >
+                          <td className="px-4 py-3 border-r font-semibold text-blue-700">
+                            {contract.fileno || "N/A"}
+                          </td>
+                          <td className="px-4 py-3 font-medium border-r">
+                            {contract.division || "N/A"}
+                          </td>
+                          <td className="px-4 py-3 border-r capitalize">
+                            {contract.workname || "N/A"}
+                          </td>
+                          <td className="px-4 py-3 border-r">
+                            <div className="flex text-center flex-col gap-1">
+                              <p className="font-medium capitalize">
+                                {contract.managername || "N/A"}
                               </p>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 border-r break-all whitespace-normal">
-                          {contract.contractNumber || "N/A"}
-                        </td>
-                        <td className="px-4 py-3 border-r">
-                          ₹{Number(contract.contractvalue || 0).toLocaleString("en-IN")}
-                        </td>
-                        <td className="px-4 py-3 border-r whitespace-nowrap overflow-hidden text-ellipsis">
-                          {formatDate(contract.startdate)}
-                        </td>
-                        <td className="px-4 py-3 border-r">
-                          {(() => {
-                            const contractBills = matchedBills.filter(
-                              (bill) => bill.fileno === contract.fileno
-                            );
-
-                            const metrics = getContractBillingMetrics(
-                              contract,
-                              contractBills
-                            );
-                            const datePercentage =
-                              getDateCompletionPercentage(contract);
-
-                            const getDateColor = (pct) => {
-                              if (pct >= 100) return "bg-purple-600";
-                              if (pct >= 75) return "bg-red-500";
-                              if (pct >= 50) return "bg-orange-500";
-                              return "bg-indigo-600";
-                            };
-
-                            const getBillableColor = (pct) => {
-                              if (pct >= 100) return "bg-emerald-600";
-                              if (pct >= 75) return "bg-teal-500";
-                              if (pct >= 50) return "bg-blue-500";
-                              return "bg-sky-500";
-                            };
-
-                            return (
-                              <div
-                                className="min-w-[220px] space-y-3"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <div>
-                                  <div className="flex justify-between text-xs mb-1">
-                                    <span className="font-medium text-slate-500">
-                                      Timeline ({formatDate(contract.enddate)})
-                                    </span>
-                                    <span className="font-semibold text-slate-700">
-                                      {datePercentage}%
-                                    </span>
-                                  </div>
-                                  <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                                    <div
-                                      className={`h-full ${getDateColor(
-                                        datePercentage
-                                      )} transition-all duration-500`}
-                                      style={{
-                                        width: `${Math.min(100, datePercentage)}%`,
-                                      }}
-                                    />
-                                  </div>
-                                </div>
-
-                                <div>
-                                  <div className="flex justify-between text-xs mb-1">
-                                    <span className="font-medium text-slate-500">
-                                      Billable To Date
-                                    </span>
-                                    <span className="font-semibold text-emerald-700">
-                                      {metrics.billableToDatePercentage}%
-                                    </span>
-                                  </div>
-                                  <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                                    <div
-                                      className={`h-full ${getBillableColor(
-                                        metrics.billableToDatePercentage
-                                      )} transition-all duration-500`}
-                                      style={{
-                                        width: `${Math.min(
-                                          100,
-                                          metrics.billableToDatePercentage
-                                        )}%`,
-                                      }}
-                                    />
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center justify-between gap-1 pt-1">
-                                  <span className="inline-block px-2 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded-full text-xs font-semibold">
-                                    Billed: ₹
-                                    {metrics.actualBilledAmount.toLocaleString(
-                                      "en-IN"
-                                    )}
+                              {contract.owner && (
+                                <p className="capitalize bg-green-500 px-2 text-white text-xs rounded">
+                                  {contract.owner}
+                                </p>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 border-r break-all whitespace-normal">
+                            {contract.contractNumber || "N/A"}
+                          </td>
+                          <td className="px-4 py-3 border-r">
+                            ₹
+                            {Number(
+                              contract.contractvalue || 0
+                            ).toLocaleString("en-IN")}
+                          </td>
+                          <td className="px-4 py-3 border-r whitespace-nowrap overflow-hidden text-ellipsis">
+                            {formatDate(contract.startdate)}
+                          </td>
+                          <td className="px-4 py-3 border-r">
+                            <div
+                              className="min-w-[220px] space-y-3"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div>
+                                <div className="flex justify-between text-xs mb-1">
+                                  <span className="font-medium text-slate-500">
+                                    Timeline ({formatDate(contract.enddate)})
+                                  </span>
+                                  <span className="font-semibold text-slate-700">
+                                    {datePercentage}%
                                   </span>
                                 </div>
-
-                                {!metrics.isExpired && (
-                                  <div className="pt-1.5 border-t border-slate-100 text-[11px] space-y-1 text-slate-600">
-                                    {metrics.lastBillToDate && (
-                                      <div className="flex justify-between items-center">
-                                        <span className="text-slate-400">
-                                          Last Bill To:
-                                        </span>
-                                        <span className="font-semibold text-slate-700">
-                                          {formatDate(metrics.lastBillToDate)}
-                                        </span>
-                                      </div>
-                                    )}
-                                    <div className="flex justify-between items-center">
-                                      <span className="text-slate-400">
-                                        Unbilled:
-                                      </span>
-                                      <span className="font-medium text-slate-700">
-                                        ₹
-                                        {Math.round(
-                                          metrics.currentBillableValue -
-                                            metrics.actualBilledAmount
-                                        ).toLocaleString("en-IN")}
-                                      </span>
-                                    </div>
-                                    <div className="flex justify-between items-center">
-                                      <span className="text-slate-400">
-                                        Billed + Unbilled:
-                                      </span>
-                                      <span className="font-semibold text-slate-800">
-                                        ₹
-                                        {Math.round(
-                                          metrics.currentBillableValue
-                                        ).toLocaleString("en-IN")}
-                                      </span>
-                                    </div>
-                                    <div className="flex justify-between items-center">
-                                      <span className="text-slate-400">
-                                        Balance:
-                                      </span>
-                                      <span className="font-semibold text-emerald-700">
-                                        ₹
-                                        {Math.round(
-                                          metrics.balanceToBill
-                                        ).toLocaleString("en-IN")}
-                                      </span>
-                                    </div>
-                                  </div>
-                                )}
+                                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full ${getDateColor(
+                                      datePercentage
+                                    )} transition-all duration-500`}
+                                    style={{
+                                      width: `${Math.min(
+                                        100,
+                                        datePercentage
+                                      )}%`,
+                                    }}
+                                  />
+                                </div>
                               </div>
-                            );
-                          })()}
-                        </td>
-                        <td className="px-4 py-3 border-r whitespace-nowrap text-center font-small font-semibold">
-                          {contract.extension && (
-                            <span>{formatDate(contract.extension)}</span>
-                          )}
 
-                          {Number(contract.extendedvalue) > 0 && (
-                            <div className="underline">
-                              ₹
-                              {Number(contract.extendedvalue).toLocaleString(
-                                "en-IN"
-                              )}{" "}
-                              <br />
-                              Total: ₹
-                              {Number(contract.contractvalue || 0) +
-                                Number(contract.extendedvalue)}
+                              <div>
+                                <div className="flex justify-between text-xs mb-1">
+                                  <span className="font-medium text-slate-500">
+                                    Billable To Date
+                                  </span>
+                                  <span className="font-semibold text-emerald-700">
+                                    {metrics.billableToDatePercentage}%
+                                  </span>
+                                </div>
+                                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full ${getBillableColor(
+                                      metrics.billableToDatePercentage
+                                    )} transition-all duration-500`}
+                                    style={{
+                                      width: `${Math.min(
+                                        100,
+                                        metrics.billableToDatePercentage
+                                      )}%`,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-1 pt-1">
+                                <span className="inline-block px-2 py-0.5 bg-blue-50 text-blue-800 border border-blue-200 rounded-full text-xs font-semibold">
+                                  Billed: ₹
+                                  {metrics.actualBilledAmount.toLocaleString(
+                                    "en-IN"
+                                  )}
+                                </span>
+                              </div>
+
+                              {!metrics.isExpired && (
+                                <div className="pt-1.5 border-t border-slate-100 text-[11px] space-y-1 text-slate-600">
+                                  {metrics.lastBillToDate && (
+                                    <div className="flex justify-between items-center">
+                                      <span className="text-slate-400">
+                                        Last Bill To:
+                                      </span>
+                                      <span className="font-semibold text-slate-700">
+                                        {formatDate(metrics.lastBillToDate)}
+                                      </span>
+                                    </div>
+                                  )}
+                                  <div className="flex justify-between items-center">
+                                    <span className="text-slate-400">
+                                      Unbilled:
+                                    </span>
+                                    <span className="font-medium text-slate-700">
+                                      ₹
+                                      {Math.round(
+                                        metrics.currentBillableValue -
+                                          metrics.actualBilledAmount
+                                      ).toLocaleString("en-IN")}
+                                    </span>
+                                  </div>
+                                  <div className="flex justify-between items-center">
+                                    <span className="text-slate-400">
+                                      Billed + Unbilled:
+                                    </span>
+                                    <span className="font-semibold text-slate-800">
+                                      ₹
+                                      {Math.round(
+                                        metrics.currentBillableValue
+                                      ).toLocaleString("en-IN")}
+                                    </span>
+                                  </div>
+                                  <div className="flex justify-between items-center">
+                                    <span className="text-slate-400">
+                                      Balance:
+                                    </span>
+                                    <span className="font-semibold text-emerald-700">
+                                      ₹
+                                      {Math.round(
+                                        metrics.balanceToBill
+                                      ).toLocaleString("en-IN")}
+                                    </span>
+                                  </div>
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-center font-bold">
-                          {contract.status || "N/A"}
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="px-4 py-3 border-r whitespace-nowrap text-center font-small font-semibold">
+                            {contract.extension && (
+                              <span>{formatDate(contract.extension)}</span>
+                            )}
+
+                            {Number(contract.extendedvalue) > 0 && (
+                              <div className="underline">
+                                ₹
+                                {Number(contract.extendedvalue).toLocaleString(
+                                  "en-IN"
+                                )}{" "}
+                                <br />
+                                Total: ₹
+                                {Number(contract.contractvalue || 0) +
+                                  Number(contract.extendedvalue)}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-center font-bold">
+                            {contract.status || "N/A"}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1751,13 +1870,13 @@ const Contracts = () => {
               {/* Mobile Card View */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 md:hidden">
                 {currentDisplayedContracts.map((contract) => {
-                  const contractBills = matchedBills.filter(
-                    (bill) => bill.fileno === contract.fileno
-                  );
-                  const metrics = getContractBillingMetrics(
-                    contract,
-                    contractBills
-                  );
+                  const key = contract.fileno || contract._id;
+                  const contractBills = contract.fileno
+                    ? billsByFileNo.get(contract.fileno) || []
+                    : [];
+                  const metrics =
+                    metricsByFileNo.get(key) ||
+                    getContractBillingMetrics(contract, contractBills);
                   const datePercentage = getDateCompletionPercentage(contract);
 
                   const getDateColor = (pct) => {
