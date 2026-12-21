@@ -35,9 +35,9 @@ const Contact = () => {
       icon: <FaPhoneAlt />,
       label: "CALL US",
       title: "Speak With Our Team",
-      description: "+91 97450 35868",
+      description: "+91 90742 15454",
       action: "Call Now",
-      link: "tel:+919745035868",
+      link: "tel:+919074215454",
       color: "bg-emerald-50 text-emerald-600",
     },
   ];
@@ -90,7 +90,7 @@ const Contact = () => {
                 </a>
 
                 <a
-                  href="tel:+919745035868"
+                  href="tel:+919074215454"
                   className="inline-flex items-center justify-center gap-3 rounded-xl border border-white/20 px-6 py-3.5 font-semibold text-white transition hover:bg-white/10"
                 >
                   <FaPhoneAlt />
