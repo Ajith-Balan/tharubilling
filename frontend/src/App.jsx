@@ -35,7 +35,7 @@ import Bganalysis from './pages/manager/Bganalysis';
 import Editbill from './pages/manager/Editbill';
 import Allsites from './pages/expenses/Allsites';
 import Addexpmng from './pages/expenses/Addexpmng';
-import Cashbookadmin from './pages/expenses/Cashbookadmin';
+import Cashbookadmin from './pages/expenses/Dashboarduser';
 import Dashboarduser from './pages/expenses/Dashboarduser';
 import Explogin from './pages/expenses/Explogin';
 import Users from './pages/manager/users';

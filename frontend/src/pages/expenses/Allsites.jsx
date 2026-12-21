@@ -404,10 +404,10 @@ const Allsites = () => {
 
                           <div className="min-w-0 flex-1">
                             <h3
-                              className="truncate text-sm font-bold text-slate-800"
+                              className="truncate text-sm text-wrap font-bold text-slate-800"
                               title={site.name || ""}
                             >
-                              {site.name || "Unnamed Site"}
+                              {site.sitename || "Unnamed Site"}
                             </h3>
                             <p className="truncate text-[11px] text-slate-500">
                               <FaPhoneAlt className="mr-1 inline text-[10px]" />
